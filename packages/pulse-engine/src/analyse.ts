@@ -127,8 +127,9 @@ export function analyseSong(input: AnalyseInput, opts: AnalyseOptions = {}): Son
     durationSec: round(durationSec, 4),
     hop: ANALYSIS.hopSize,
     frameRate: fps,
-    bpm: round(tempo.bpm, 2),
-    bpmConfidence: round(tempo.confidence, 3),
+    // No usable pulse (ambient): report 0 BPM rather than a meaningless number.
+    bpm: beats.times.length > 0 ? round(tempo.bpm, 2) : 0,
+    bpmConfidence: beats.times.length > 0 ? round(tempo.confidence, 3) : 0,
     key: key.key,
     mode: key.mode,
     keyConfidence: round(key.confidence, 3),

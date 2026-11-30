@@ -1,0 +1,22 @@
+{
+  "name": "@pulse/tools-golden",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Golden set (R18): synthetic songs + local real songs; any beat moved > 10 ms fails.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build-set": "tsx src/cli.ts build",
+    "check-set": "tsx src/cli.ts check"
+  },
+  "dependencies": {
+    "@pulse/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@types/node": "^26.6.11"
+  }
+}

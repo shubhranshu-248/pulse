@@ -1,4 +1,5 @@
 packages:
   - packages/*
   - apps/*
+  - tools/golden
 # No dependency needs an install script: Electron 45+ downloads its binary on first run.

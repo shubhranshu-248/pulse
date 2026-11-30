@@ -17,7 +17,9 @@
     "probe": "pnpm --filter @pulse/desktop probe",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs"
+    "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs",
+    "golden:build": "pnpm --filter @pulse/tools-golden build-set",
+    "golden:check": "pnpm --filter @pulse/tools-golden check-set"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
