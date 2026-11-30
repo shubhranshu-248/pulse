@@ -1,36 +1,48 @@
 /**
- * pulse-engine - the listening engine (P2). P1 ships only the shared contract (CLAUDE.md
- * Sections 8.1, 9, 10) so the desktop shell and later phases build against stable types.
+ * pulse-engine - the listening engine (CLAUDE.md 8.1). One frame pipeline, two paths:
+ * analyseSong() for Studio (song.analysis.json) and LiveAnalyser for Live (worker + ring buffer).
  */
-export const ENGINE_VERSION = '0.1.0';
-
-/** Discrete musical events published on the feature bus. */
-export type FeatureEventType = 'onset' | 'kick' | 'snare' | 'hat' | 'beat' | 'downbeat' | 'section' | 'drop';
-/** Continuous signals sampled on the feature bus. */
-export type FeatureSignal = 'energy' | 'centroid' | 'bands' | 'chroma';
-
-export interface FeatureEvent {
-  readonly type: FeatureEventType;
-  /** Seconds on the AudioContext clock (Live) or n / fps (Studio deterministic clock). */
-  readonly time: number;
-  /** 0-1 strength; beats also carry the tracker confidence here. */
-  readonly strength: number;
-}
-
-export type Unsubscribe = () => void;
-
-/** Section 10: every timestamp is on the audio clock; Studio drives the same bus from frame time. */
-export interface FeatureBus {
-  subscribe(type: FeatureEventType, handler: (event: FeatureEvent) => void): Unsubscribe;
-  sample(signal: 'energy' | 'centroid', audioTime: number): number;
-  sample(signal: 'bands' | 'chroma', audioTime: number): Float32Array;
-}
-
-/** Analysis frame settings (8.1): 2048-sample Hann window, 512 hop. */
-export const ANALYSIS = { windowSize: 2048, hopSize: 512, minOnsetGapSec: 0.03 } as const;
-
-/** Frames per second of analysis for a sample rate (~86 at 44.1 kHz, ~94 at 48 kHz). */
-export function analysisFrameRate(sampleRate: number): number {
-  if (!(sampleRate > 0)) throw new RangeError('sampleRate must be positive');
-  return sampleRate / ANALYSIS.hopSize;
-}
+export { ENGINE_VERSION } from './version';
+export * from './bus';
+export {
+  ANALYSIS,
+  BAND_COUNT,
+  DRUM_BANDS,
+  FrameAnalyser,
+  analyseFrames,
+  analysisFrameRate,
+  centroidToUnit,
+  frameTime,
+  rmsToUnit,
+} from './frame';
+export type { FrameFeatures } from './frame';
+export { OnsetDetector, pickOnsets } from './onsets';
+export type { Onset, PeakOptions } from './onsets';
+export { estimateTempo, tempoCurve, TEMPO_MAX_BPM, TEMPO_MIN_BPM } from './tempo';
+export type { TempoEstimate } from './tempo';
+export { trackBeats } from './beats';
+export type { BeatTrack } from './beats';
+export { beatAccents, downbeatPhase } from './downbeats';
+export { PITCH_CLASSES, accumulateChroma, estimateKey } from './key';
+export type { KeyEstimate, Mode, PitchClass } from './key';
+export { findDrops, findSections, footeNovelty } from './sections';
+export type { Section } from './sections';
+export { LOW_BEAT_CONFIDENCE, ONSET_BIAS_SEC, analyseSong, downmix } from './analyse';
+export type { AnalyseInput, AnalyseOptions } from './analyse';
+export {
+  ANALYSIS_SCHEMA_VERSION,
+  SongAnalysisSchema,
+  packRows,
+  parseSongAnalysis,
+  unpackRows,
+} from './schema';
+export type { SongAnalysis } from './schema';
+export { RingReader, RingWriter, createRingBuffer } from './live/ring-buffer';
+export type { RingBufferHandle } from './live/ring-buffer';
+export { BeatPredictor, combPhase } from './live/predictor';
+export type { PredictorState } from './live/predictor';
+export { LiveAnalyser } from './live/live-analyser';
+export type { LiveOptions, LiveState, LiveUpdate } from './live/live-analyser';
+export { runLiveWorker } from './live/worker-loop';
+export type { WorkerScopeLike } from './live/worker-loop';
+export type { CaptureStats, FromWorker, ToWorker } from './live/protocol';
