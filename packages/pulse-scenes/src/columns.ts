@@ -1,4 +1,4 @@
-import { HDR_FORMAT, type PostParams, type RenderTarget, type TierSettings } from '@pulse/render';
+import { HDR_FORMAT, type PostParams, type RenderTarget } from '@pulse/render';
 import type { FeatureFrame } from './features';
 import { ADDITIVE, QUAD_WGSL, type Scene, type SceneOptions, type SceneParams } from './types';
 
@@ -180,7 +180,7 @@ export class ColumnsScene implements Scene {
     });
   }
 
-  resize(width: number, height: number, _tier: TierSettings): void {
+  resize(width: number, height: number): void {
     this.w = width;
     this.h = height;
   }
