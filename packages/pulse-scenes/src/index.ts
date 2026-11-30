@@ -1,4 +1,4 @@
-/** Scene catalogue (CLAUDE.md 8.2). Implementations arrive in P3 (COLUMNS, DRIFT) and P6 (the rest). */
+/** Scene catalogue (CLAUDE.md 8.2). COLUMNS + DRIFT are built (P3); the rest arrive in P6. */
 export const SCENE_IDS = ['COLUMNS', 'DRIFT', 'ORBIT', 'HORIZON', 'FIELD', 'PRISM', 'XRAY'] as const;
 export type SceneId = (typeof SCENE_IDS)[number];
 
@@ -62,3 +62,29 @@ export function sceneInfo(id: SceneId): SceneInfo {
   if (!s) throw new Error(`Unknown scene ${id}`);
   return s;
 }
+
+export * from './features';
+export * from './types';
+export { BARS, ColumnsScene, columnsLayout } from './columns';
+export { DriftScene } from './drift';
+
+import { ColumnsScene } from './columns';
+import { DriftScene } from './drift';
+import type { Scene, SceneOptions } from './types';
+
+/** Scenes that can render now (Live deck, Studio art director). */
+export const AVAILABLE_SCENES: readonly SceneId[] = ['COLUMNS', 'DRIFT'];
+
+export function createScene(id: SceneId, o: SceneOptions): Scene {
+  switch (id) {
+    case 'COLUMNS':
+      return new ColumnsScene(o);
+    case 'DRIFT':
+      return new DriftScene(o);
+    default:
+      throw new Error(`${id} arrives in ${sceneInfo(id).phase}`);
+  }
+}
+
+/** Linear-light accent for a key (7.1 / ADR-007), for SceneParams.accent. */
+export { accentLinear } from './accent';

@@ -20,7 +20,13 @@ export interface FrameLight {
 }
 
 /** Measure one RGBA frame (display-encoded, 0-255 or 0-1 values; `scale` = max value). */
-export function measureFrame(rgba: ArrayLike<number>, width: number, height: number, scale = 255, step = 2): FrameLight {
+export function measureFrame(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+  scale = 255,
+  step = 2,
+): FrameLight {
   const lum = new Array<number>(REGIONS).fill(0);
   const red = new Array<number>(REGIONS).fill(0);
   const cnt = new Array<number>(REGIONS).fill(0);
@@ -74,7 +80,7 @@ export function luminanceChanges(series: number[], fps: number, minDelta = 0.1, 
 export function redChanges(series: number[], fps: number, threshold = 0.2): number[] {
   const out: number[] = [];
   for (let i = 1; i < series.length; i++) {
-    if ((series[i - 1]! >= threshold) !== (series[i]! >= threshold)) out.push(i / fps);
+    if (series[i - 1]! >= threshold !== series[i]! >= threshold) out.push(i / fps);
   }
   return out;
 }
@@ -108,8 +114,18 @@ export function flashReport(frames: FrameLight[], fps: number, limit = 3): Flash
   let red = 0;
   let worst = 0;
   for (let k = 0; k < REGIONS; k++) {
-    const g = maxFlashesPerSecond(luminanceChanges(frames.map((f) => f.luminance[k]!), fps));
-    const r = maxFlashesPerSecond(redChanges(frames.map((f) => f.red[k]!), fps));
+    const g = maxFlashesPerSecond(
+      luminanceChanges(
+        frames.map((f) => f.luminance[k]!),
+        fps,
+      ),
+    );
+    const r = maxFlashesPerSecond(
+      redChanges(
+        frames.map((f) => f.red[k]!),
+        fps,
+      ),
+    );
     if (g > general || r > red) worst = k;
     general = Math.max(general, g);
     red = Math.max(red, r);
@@ -117,5 +133,13 @@ export function flashReport(frames: FrameLight[], fps: number, limit = 3): Flash
   let maxStep = 0;
   for (let i = 1; i < frames.length; i++)
     maxStep = Math.max(maxStep, Math.abs(frames[i]!.luminance[0]! - frames[i - 1]!.luminance[0]!));
-  return { pass: general <= limit && red <= limit, frames: frames.length, fps, generalPerSecond: general, redPerSecond: red, worstRegion: worst, maxStep };
+  return {
+    pass: general <= limit && red <= limit,
+    frames: frames.length,
+    fps,
+    generalPerSecond: general,
+    redPerSecond: red,
+    worstRegion: worst,
+    maxStep,
+  };
 }

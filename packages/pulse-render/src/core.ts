@@ -133,16 +133,32 @@ export class RenderCore {
 
   constructor(device: GPUDevice) {
     this.device = device;
-    this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.sampler = device.createSampler({
+      magFilter: 'linear',
+      minFilter: 'linear',
+      addressModeU: 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
+    });
     const ranks = blueNoise(NOISE_SIZE, 7);
-    this.noise = device.createTexture({ size: [NOISE_SIZE, NOISE_SIZE], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    device.queue.writeTexture({ texture: this.noise }, ranks, { bytesPerRow: NOISE_SIZE * 4 }, [NOISE_SIZE, NOISE_SIZE]);
+    this.noise = device.createTexture({
+      size: [NOISE_SIZE, NOISE_SIZE],
+      format: 'r32float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture: this.noise }, ranks, { bytesPerRow: NOISE_SIZE * 4 }, [
+      NOISE_SIZE,
+      NOISE_SIZE,
+    ]);
     const pipe = (code: string, blend?: GPUBlendState): GPURenderPipeline => {
       const module = device.createShaderModule({ code });
       return device.createRenderPipeline({
         layout: 'auto',
         vertex: { module, entryPoint: 'vs_full' },
-        fragment: { module, entryPoint: 'fs', targets: [{ format: HDR_FORMAT, ...(blend ? { blend } : {}) }] },
+        fragment: {
+          module,
+          entryPoint: 'fs',
+          targets: [{ format: HDR_FORMAT, ...(blend ? { blend } : {}) }],
+        },
       });
     };
     this.taaPipe = pipe(TAA_WGSL);
@@ -152,7 +168,8 @@ export class RenderCore {
       alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
     });
     this.compositeModule = device.createShaderModule({ code: COMPOSITE_WGSL });
-    const ubo = (size: number): GPUBuffer => device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const ubo = (size: number): GPUBuffer =>
+      device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.taaUbo = ubo(16);
     this.compUbo = ubo(64);
   }
@@ -201,7 +218,8 @@ export class RenderCore {
       this.mips.push(make(mw, mh));
       if (mw === 1 && mh === 1) break;
     }
-    const ubo = (): GPUBuffer => this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const ubo = (): GPUBuffer =>
+      this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.downUbos = this.mips.map(ubo);
     this.upUbos = this.mips.map(ubo);
     scene?.resize(sw, sh, this.tier);
@@ -236,7 +254,11 @@ export class RenderCore {
     const enc = dev.createCommandEncoder({ label: 'pulse-frame' });
     const taa = this.tier.taa;
     const jitter: [number, number] = taa ? taaJitter(this.frame) : [0, 0];
-    scene.encode(enc, { view: this.scene.view, width: this.scene.w, height: this.scene.h, format: HDR_FORMAT }, jitter);
+    scene.encode(
+      enc,
+      { view: this.scene.view, width: this.scene.w, height: this.scene.h, format: HDR_FORMAT },
+      jitter,
+    );
 
     // TAA resolve into the history ping-pong.
     let resolved = this.scene;
@@ -261,7 +283,11 @@ export class RenderCore {
     // Bloom: downsample chain then tent upsample added back up.
     let src = resolved;
     this.mips.forEach((m, i) => {
-      dev.queue.writeBuffer(this.downUbos[i]!, 0, new Float32Array([1 / src.w, 1 / src.h, i === 0 ? 1 : 0, 0]));
+      dev.queue.writeBuffer(
+        this.downUbos[i]!,
+        0,
+        new Float32Array([1 / src.w, 1 / src.h, i === 0 ? 1 : 0, 0]),
+      );
       const bg = dev.createBindGroup({
         layout: this.downPipe.getBindGroupLayout(0),
         entries: [
@@ -276,7 +302,11 @@ export class RenderCore {
     for (let i = this.mips.length - 1; i > 0; i--) {
       const from = this.mips[i]!;
       const to = this.mips[i - 1]!;
-      dev.queue.writeBuffer(this.upUbos[i]!, 0, new Float32Array([1 / from.w, 1 / from.h, post.bloomRadius, 0]));
+      dev.queue.writeBuffer(
+        this.upUbos[i]!,
+        0,
+        new Float32Array([1 / from.w, 1 / from.h, post.bloomRadius, 0]),
+      );
       const bg = dev.createBindGroup({
         layout: this.upPipe.getBindGroupLayout(0),
         entries: [
@@ -329,7 +359,13 @@ export class RenderCore {
     return this.frame++;
   }
 
-  private pass(enc: GPUCommandEncoder, view: GPUTextureView, pipe: GPURenderPipeline, bg: GPUBindGroup, load: GPULoadOp = 'clear'): void {
+  private pass(
+    enc: GPUCommandEncoder,
+    view: GPUTextureView,
+    pipe: GPURenderPipeline,
+    bg: GPUBindGroup,
+    load: GPULoadOp = 'clear',
+  ): void {
     const p = enc.beginRenderPass({
       colorAttachments: [{ view, loadOp: load, storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
@@ -369,7 +405,10 @@ export async function readbackHalf(device: GPUDevice, tex: GPUTexture): Promise<
   const w = tex.width;
   const h = tex.height;
   const bytesPerRow = Math.ceil((w * 8) / 256) * 256;
-  const buf = device.createBuffer({ size: bytesPerRow * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const buf = device.createBuffer({
+    size: bytesPerRow * h,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
   const enc = device.createCommandEncoder();
   enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow }, [w, h]);
   device.queue.submit([enc.finish()]);

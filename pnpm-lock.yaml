@@ -289,6 +289,16 @@ importers:
         version: 0.1.74
 
   packages/pulse-scenes:
+    dependencies:
+      '@pulse/engine':
+        specifier: workspace:*
+        version: link:../pulse-engine
+      '@pulse/render':
+        specifier: workspace:*
+        version: link:../pulse-render
+      '@pulse/ui':
+        specifier: workspace:*
+        version: link:../ui
     devDependencies:
       '@pulse/config':
         specifier: workspace:*

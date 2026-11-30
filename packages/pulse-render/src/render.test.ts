@@ -54,7 +54,10 @@ describe('blue noise (void-and-cluster)', () => {
       for (const b of dark) {
         if (a === b) continue;
         const dx = Math.min(Math.abs((a % size) - (b % size)), size - Math.abs((a % size) - (b % size)));
-        const dy = Math.min(Math.abs(((a / size) | 0) - ((b / size) | 0)), size - Math.abs(((a / size) | 0) - ((b / size) | 0)));
+        const dy = Math.min(
+          Math.abs(((a / size) | 0) - ((b / size) | 0)),
+          size - Math.abs(((a / size) | 0) - ((b / size) | 0)),
+        );
         expect(Math.max(dx, dy)).toBeGreaterThan(1);
       }
   });
@@ -90,19 +93,40 @@ describe('flash detector (R12, WCAG 2.3.1)', () => {
     Array.from({ length: fps * sec }, (_, i) => frame(f(i / fps)));
 
   it('fails a 5 Hz full-screen strobe', () => {
-    const r = flashReport(series(60, 3, (t) => (Math.floor(t * 10) % 2 ? 0.9 : 0.05)), 60);
+    const r = flashReport(
+      series(60, 3, (t) => (Math.floor(t * 10) % 2 ? 0.9 : 0.05)),
+      60,
+    );
     expect(r.pass).toBe(false);
     expect(r.generalPerSecond).toBeGreaterThanOrEqual(4);
   });
   it('passes a 2 Hz pulse and a single big drop moment', () => {
-    expect(flashReport(series(60, 4, (t) => 0.2 + 0.3 * (Math.sin(t * 2 * Math.PI * 2) * 0.5 + 0.5)), 60).pass).toBe(true);
-    const drop = flashReport(series(60, 4, (t) => (t > 2 && t < 2.3 ? 0.6 : 0.05)), 60);
+    expect(
+      flashReport(
+        series(60, 4, (t) => 0.2 + 0.3 * (Math.sin(t * 2 * Math.PI * 2) * 0.5 + 0.5)),
+        60,
+      ).pass,
+    ).toBe(true);
+    const drop = flashReport(
+      series(60, 4, (t) => (t > 2 && t < 2.3 ? 0.6 : 0.05)),
+      60,
+    );
     expect(drop.pass).toBe(true);
     expect(drop.generalPerSecond).toBe(1);
   });
   it('ignores fast flicker that stays small (< 10 %) or stays bright (darker side >= 0.8)', () => {
-    expect(flashReport(series(60, 2, (t) => (Math.floor(t * 20) % 2 ? 0.1 : 0.15)), 60).pass).toBe(true);
-    expect(flashReport(series(60, 2, (t) => (Math.floor(t * 20) % 2 ? 0.85 : 0.98)), 60).pass).toBe(true);
+    expect(
+      flashReport(
+        series(60, 2, (t) => (Math.floor(t * 20) % 2 ? 0.1 : 0.15)),
+        60,
+      ).pass,
+    ).toBe(true);
+    expect(
+      flashReport(
+        series(60, 2, (t) => (Math.floor(t * 20) % 2 ? 0.85 : 0.98)),
+        60,
+      ).pass,
+    ).toBe(true);
   });
   it('catches a strobe in one region only', () => {
     const frames = Array.from({ length: 120 }, (_, i) => {
@@ -115,7 +139,10 @@ describe('flash detector (R12, WCAG 2.3.1)', () => {
     expect(r.worstRegion).toBe(5);
   });
   it('fails red flashing', () => {
-    const frames = Array.from({ length: 120 }, (_, i) => ({ luminance: new Array(10).fill(0.1), red: new Array(10).fill(Math.floor(i / 6) % 2 ? 0.5 : 0) }));
+    const frames = Array.from({ length: 120 }, (_, i) => ({
+      luminance: new Array(10).fill(0.1),
+      red: new Array(10).fill(Math.floor(i / 6) % 2 ? 0.5 : 0),
+    }));
     expect(flashReport(frames, 60).redPerSecond).toBeGreaterThan(3);
   });
   it('counts changes and flashes per second', () => {

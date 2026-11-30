@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Scenes: COLUMNS, DRIFT, ORBIT, HORIZON, FIELD, PRISM, X-RAY; modulation matrix (P3/P6).",
+  "description": "Scenes (8.2): COLUMNS, DRIFT (P3); ORBIT, HORIZON, FIELD, PRISM (P6); feature snapshotter, scene contract.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -16,5 +16,10 @@
   "devDependencies": {
     "@pulse/config": "workspace:*",
     "@webgpu/types": "^0.1.74"
+  },
+  "dependencies": {
+    "@pulse/engine": "workspace:*",
+    "@pulse/render": "workspace:*",
+    "@pulse/ui": "workspace:*"
   }
 }
