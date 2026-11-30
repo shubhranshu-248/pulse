@@ -1,0 +1,132 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BrowserWindow, app, ipcMain, shell } from 'electron';
+import type { ProbeReport, AdapterFacts, ChromiumGpuDevice } from '../shared/probe';
+import { judgeProbe } from '../shared/probe';
+import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
+
+// Hybrid laptops (Intel UHD + RTX 4080 Laptop): ask Chromium for the high-performance GPU.
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
+const args = process.argv.slice(1);
+const flag = (name: string): string | undefined => {
+  const hit = args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  return hit === undefined ? undefined : (hit.split('=')[1] ?? '');
+};
+const PROBE = flag('probe') !== undefined;
+const PROBE_OUT = flag('probe-out');
+const [winW, winH] = (flag('window-size') ?? '1440x900').split('x').map(Number);
+const WORKSPACE = flag('workspace');
+
+registerAppScheme();
+
+function rendererUrl(query: Record<string, string>): string {
+  const q = new URLSearchParams(query).toString();
+  const dev = process.env['ELECTRON_RENDERER_URL'];
+  return dev ? `${dev}?${q}` : `${APP_ORIGIN}/index.html?${q}`;
+}
+
+function createWindow(): BrowserWindow {
+  const mac = process.platform === 'darwin';
+  const win = new BrowserWindow({
+    width: winW || 1440,
+    height: winH || 900,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    backgroundColor: '#0E0F11',
+    title: 'PULSE',
+    icon: join(__dirname, '../../build/icon.png'),
+    titleBarStyle: 'hidden',
+    ...(mac
+      ? { trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarOverlay: { color: '#0E0F11', symbolColor: '#8C8F94', height: 40 } }),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.once('ready-to-show', () => {
+    if (!PROBE) win.show();
+  });
+  // External links open in the user's browser; the app never navigates away from itself.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  const query: Record<string, string> = { platform: process.platform };
+  if (PROBE) query['probe'] = '1';
+  if (WORKSPACE) query['workspace'] = WORKSPACE;
+  void win.loadURL(rendererUrl(query));
+  return win;
+}
+
+async function chromiumGpus(): Promise<ChromiumGpuDevice[]> {
+  try {
+    const info = (await app.getGPUInfo('complete')) as { gpuDevice?: ChromiumGpuDevice[] };
+    return (info.gpuDevice ?? []).map((g) => ({
+      vendorId: g.vendorId,
+      deviceId: g.deviceId,
+      active: Boolean(g.active),
+      ...(g.driverVendor ? { driverVendor: g.driverVendor } : {}),
+      ...(g.driverVersion ? { driverVersion: g.driverVersion } : {}),
+      ...(g.deviceString ? { deviceString: g.deviceString } : {}),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+ipcMain.handle('pulse:versions', () => ({
+  app: app.getVersion(),
+  electron: process.versions.electron,
+  chrome: process.versions.chrome,
+}));
+
+ipcMain.handle('pulse:probe-result', async (_e, adapter: AdapterFacts) => {
+  if (!PROBE) return;
+  const report: ProbeReport = {
+    when: new Date().toISOString(),
+    app: {
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+      platform: process.platform,
+      arch: process.arch,
+    },
+    adapter,
+    verdict: judgeProbe(adapter),
+    chromiumGpus: await chromiumGpus(),
+  };
+  const json = JSON.stringify(report, null, 2);
+  const out = PROBE_OUT || join(app.getPath('userData'), 'probe.json');
+  writeFileSync(out, json);
+  process.stdout.write(`${json}\nPULSE_PROBE ${report.verdict.ok ? 'PASS' : 'FAIL'} - ${out}\n`);
+  app.exit(report.verdict.ok ? 0 : 2);
+});
+
+app
+  .whenReady()
+  .then(() => {
+    serveRenderer(join(__dirname, '../renderer'));
+    createWindow();
+    if (PROBE)
+      setTimeout(() => {
+        process.stdout.write('PULSE_PROBE FAIL - timed out after 30 s\n');
+        app.exit(3);
+      }, 30_000);
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  })
+  .catch((e: unknown) => {
+    console.error(e);
+    app.exit(1);
+  });
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
