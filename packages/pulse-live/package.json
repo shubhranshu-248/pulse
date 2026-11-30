@@ -1,0 +1,19 @@
+{
+  "name": "@pulse/live",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Live: stage mode, latency calibration, remote, crowd sync (P3/P9+).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*"
+  }
+}

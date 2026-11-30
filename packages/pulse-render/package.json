@@ -1,0 +1,20 @@
+{
+  "name": "@pulse/render",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Render graph, WebGPU device, post chain, quality tiers, deterministic clock (P3).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@webgpu/types": "^0.1.74"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "@pulse/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "PULSE desktop app - Studio, Live and Engine workspaces (Electron).",
+  "author": "Shubhranshu Sahu",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "start": "electron .",
+    "probe": "electron-vite build && electron . --probe",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pulse/engine": "workspace:*",
+    "@pulse/live": "workspace:*",
+    "@pulse/render": "workspace:*",
+    "@pulse/scenes": "workspace:*",
+    "@pulse/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@webgpu/types": "^0.1.74",
+    "electron": "^45.5.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.0"
+  }
+}

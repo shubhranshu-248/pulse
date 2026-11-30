@@ -1,0 +1,19 @@
+{
+  "name": "@pulse/engine",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Listening engine: capture, FFT, onsets, tempo, predicted beats, key, sections (P2).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*"
+  }
+}

@@ -1,0 +1,10 @@
+# PULSE evaluation environment - Python 3.12 only, never shipped with the app (CLAUDE.md Section 13).
+# Create:  py -3.12 -m venv eval\.venv  (Windows)  |  python3.12 -m venv eval/.venv  (WSL/Linux - eval needs no GPU)
+numpy>=2.2,<3
+scipy>=1.15,<2
+mir_eval>=0.8,<0.9
+librosa>=0.11,<0.12
+soundfile>=0.13,<0.14
+Cython>=3.0
+# madmom's last PyPI release (0.16.1) predates Python 3.12 - install from source (baseline only, BSD licence):
+madmom @ git+https://github.com/CPJKU/madmom.git

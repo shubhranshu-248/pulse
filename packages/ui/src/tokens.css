@@ -1,0 +1,27 @@
+/* PULSE design tokens - CLAUDE.md Section 7 (P0, approved at Card 08). Inter is OFL. */
+@import '@fontsource/inter/300.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+
+:root {
+  --bg: #0e0f11;
+  --surface: #16181b;
+  --surface-2: #1e2125;
+  --line: #2a2e33;
+  --text: #e8e6e1;
+  --text-2: #8c8f94;
+  --text-3: #5c6066;
+  --ok: #6fbf8e;
+  --warn: #d9a55b;
+  --error: #d96b6b;
+  --accent: hsl(180 40% 62%);
+  --accent-dim: hsl(180 40% 62% / 0.14);
+  --radius: 10px;
+  --radius-s: 6px;
+  --hair: 1px solid var(--line);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast: 150ms;
+  --t: 200ms;
+  --t-slow: 250ms;
+  --font: Inter, system-ui, sans-serif;
+}

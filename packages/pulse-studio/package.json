@@ -1,0 +1,19 @@
+{
+  "name": "@pulse/studio",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Studio: art director, manifest, job queue, exporters, licence ledger (P4/P5).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*"
+  }
+}
