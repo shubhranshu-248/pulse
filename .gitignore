@@ -1,0 +1,60 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+out/
+build/*
+!build/icons/
+release/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Electron / app runtime
+*.log
+logs/
+.cache/
+
+# renders, media and evaluation audio (never committed - music rights, size)
+renders/
+*.wav
+*.flac
+*.mp3
+*.aac
+*.ogg
+*.m4a
+*.mp4
+*.mov
+*.mkv
+eval/datasets/**/audio/
+eval/.venv/
+.venv/
+__pycache__/
+*.pyc
+
+# bundled FFmpeg binaries (fetched by tools/ffmpeg script)
+tools/ffmpeg/bin/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# project folders that must never enter the repo (W3)
+claude-outputs/
+resources/
+_to_delete/

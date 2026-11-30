@@ -1,0 +1,15 @@
+# Keep LF line endings in the repo on every OS (Windows dev machine, Linux/macOS CI)
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.exe binary
