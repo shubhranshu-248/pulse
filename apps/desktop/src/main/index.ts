@@ -129,6 +129,8 @@ function createWindow(): BrowserWindow {
   if (PROBE) query['probe'] = '1';
   if (WORKSPACE) query['workspace'] = WORKSPACE;
   if (HARNESS.mode) query['harness'] = HARNESS.mode;
+  const liveScene = flag('live-scene'); // --live-scene=DRIFT: Live starts on that scene (recordings)
+  if (liveScene) query['scene'] = liveScene.toUpperCase();
   win.webContents.once('did-finish-load', () => mark('did-finish-load'));
   mark('load-url');
   void win.loadURL(rendererUrl(query));

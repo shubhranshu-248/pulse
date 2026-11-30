@@ -29,6 +29,11 @@ function loadCalibration(): number {
   }
 }
 
+const initialScene = ((): SceneId => {
+  const q = new URLSearchParams(location.search).get('scene');
+  return q === 'DRIFT' ? 'DRIFT' : 'COLUMNS';
+})();
+
 interface LiveState {
   scene: SceneId;
   cued: SceneId | null;
@@ -49,7 +54,7 @@ interface LiveState {
 }
 
 export const useLive = create<LiveState>()((set) => ({
-  scene: 'COLUMNS',
+  scene: initialScene,
   cued: null,
   controls: { ...DEFAULT_CONTROLS },
   calibrationMs: loadCalibration(),
