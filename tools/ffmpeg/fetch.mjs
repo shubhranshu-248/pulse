@@ -4,16 +4,7 @@
 // Usage: node tools/ffmpeg/fetch.mjs [--version 9.1]
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  copyFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +22,12 @@ if (!target) {
   console.error(`No LGPL build source configured for ${process.platform} yet (macOS is handled in P8).`);
   process.exit(1);
 }
-const asset = `ffmpeg-n${version}-latest-${target.tag}-lgpl-${version}.${target.ext}`;
+// BtbN names assets after `git describe`, e.g. ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip
+// (older releases used "-latest-"), so match by pattern; "-lgpl-shared-" builds are excluded.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const assetRe = new RegExp(
+  `^ffmpeg-n${esc(version)}-[^\\s]*?-${target.tag}-lgpl-${esc(version)}\\.${esc(target.ext)}$`,
+);
 
 async function get(url) {
   const res = await fetch(url, { redirect: 'follow' });
@@ -40,9 +36,13 @@ async function get(url) {
 }
 
 const sums = (await get(`${base}/checksums.sha256`)).toString('utf8');
-const line = sums.split('\n').find((l) => l.trim().endsWith(asset));
-if (!line) throw new Error(`${asset} is not in checksums.sha256 - try another --version`);
-const expected = line.trim().split(/\s+/)[0];
+const entry = sums
+  .split('\n')
+  .map((l) => l.trim().split(/\s+/))
+  .find((parts) => parts.length === 2 && assetRe.test(parts[1]));
+if (!entry)
+  throw new Error(`no ${target.tag} LGPL ${version} asset in checksums.sha256 - try another --version`);
+const [expected, asset] = entry;
 
 console.info(`Downloading ${asset} …`);
 const data = await get(`${base}/${asset}`);
@@ -63,7 +63,8 @@ if (!root) throw new Error('archive layout unexpected');
 const out = join(here, 'bin');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const f of readdirSync(join(root, 'bin'))) renameSync(join(root, 'bin', f), join(out, f));
+// Copy, not rename: the temp dir and the repo can be on different drives (EXDEV on Windows).
+for (const f of readdirSync(join(root, 'bin'))) copyFileSync(join(root, 'bin', f), join(out, f));
 for (const f of ['LICENSE.txt', 'LICENSE']) {
   try {
     copyFileSync(join(root, f), join(out, 'FFMPEG-LICENSE.txt'));
