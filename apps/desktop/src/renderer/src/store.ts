@@ -9,6 +9,8 @@ const isWorkspace = (v: string | null): v is Workspace =>
 const params = new URLSearchParams(location.search);
 export const PLATFORM = params.get('platform') ?? 'win32';
 export const PROBE_MODE = params.get('probe') === '1';
+export const HARNESS_MODE = params.get('harness');
+export const OUTPUT_MODE = params.get('output') === '1';
 const initial = params.get('workspace');
 
 interface AppState {

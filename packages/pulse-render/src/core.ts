@@ -226,6 +226,12 @@ export class RenderCore {
     return true;
   }
 
+  /** Hand the current scene size + tier to a newly created scene (scene switch). */
+  attach(scene: RenderableScene): void {
+    if (this.scene) scene.resize(this.scene.w, this.scene.h, this.tier);
+    this.histValid = false;
+  }
+
   /** Restart temporal history (scene cut, seek). */
   resetHistory(): void {
     this.histValid = false;

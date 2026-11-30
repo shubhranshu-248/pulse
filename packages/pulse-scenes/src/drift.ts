@@ -21,6 +21,7 @@ struct U {
   seed: f32, firstStep: f32, kickAge: f32, kickAmp: f32,
   dropAge: f32, dropAmp: f32, shimmer: f32, hatCount: f32,
   lineScale: f32, decay: f32, intensity: f32, unit: f32,
+  heroCut: f32, midCut: f32, headCut: f32, _pad: f32,
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -29,7 +30,7 @@ fn hash11(x: u32) -> f32 {
   v ^= v >> 16u; v *= 0x7feb352du; v ^= v >> 15u; v *= 0x846ca68bu; v ^= v >> 16u;
   return f32(v) / 4294967296.0;
 }
-fn hash3(a: u32, b: u32, c: u32) -> f32 { return hash11(a * 0x9E3779B1u ^ hash32(b * 0x85EBCA77u ^ c)); }
+fn hash3(a: u32, b: u32, c: u32) -> f32 { return hash11((a * 0x9E3779B1u) ^ hash32((b * 0x85EBCA77u) ^ c)); }
 fn hash32(x: u32) -> u32 {
   var v = x;
   v ^= v >> 16u; v *= 0x7feb352du; v ^= v >> 15u; v *= 0x846ca68bu; v ^= v >> 16u;
@@ -42,7 +43,7 @@ ${COMMON}
 @group(0) @binding(1) var<storage, read_write> ps: array<P>;
 
 fn g2(i: vec2i) -> vec2f {
-  let h = hash32(u32(i.x) * 1597334677u ^ u32(i.y) * 3812015801u ^ u32(u.seed));
+  let h = hash32((u32(i.x) * 1597334677u) ^ (u32(i.y) * 3812015801u) ^ u32(u.seed));
   let a = f32(h) / 4294967296.0 * 6.2831853;
   return vec2f(cos(a), sin(a));
 }
@@ -105,7 +106,7 @@ fn ring(pos: vec2f, age: f32, amp: f32, speed: f32) -> vec2f {
   if (u.firstStep > 0.5) { p.prev = p.pos; }
   let v = flow(p.pos, u.time);
   let sp = u.speed * u.unit * (0.35 + 0.9 * p.depth);
-  let push = ring(p.pos, u.kickAge, u.kickAmp, 0.9) + ring(p.pos, u.dropAge, u.dropAmp, 0.45) * 2.5;
+  let push = ring(p.pos, u.kickAge, u.kickAmp, 0.9) + ring(p.pos, u.dropAge, u.dropAmp, 0.45) * 1.2;
   p.pos += (v * sp + push * u.unit * 0.6) * u.dt;
   p.life -= u.dt;
   let m = 0.08 * u.unit;
@@ -126,13 +127,24 @@ struct VOut {
   @location(1) @interpolate(flat) col: vec4f, // rgb emission, a = half width (px)
 };
 
+// Three classes with fixed ABSOLUTE counts on every tier (P0 look = a few thousand distinct lines
+// over faint flow dust): depth above heroCut = bright lines, above midCut = soft lines, rest = dust.
+fn brightness(depth: f32) -> f32 {
+  if (depth > u.heroCut) { return 0.3 + 0.55 * (depth - u.heroCut) / max(1.0 - u.heroCut, 1e-6); }
+  if (depth > u.midCut) { return 0.008 + 0.02 * (depth - u.midCut) / max(u.heroCut - u.midCut, 1e-6); }
+  return 0.00035 * u.lineScale;
+}
+fn widthOf(depth: f32) -> f32 {
+  if (depth > u.heroCut) { return u.unit * 0.0011; }
+  if (depth > u.midCut) { return u.unit * 0.0007; }
+  return u.unit * 0.0004;
+}
+
 fn colourOf(i: u32, p: P) -> vec3f {
-  let d2 = p.depth * p.depth;
-  // Most particles are faint dust; a few near ones are the bright P0 lines.
-  var e = (0.02 + 0.9 * d2 * d2 * d2) * u.lineScale;
+  var e = brightness(p.depth);
   e *= smoothstep(0.0, 0.4, p.life); // fade out before respawn
   // Hat shimmer: a seeded 6 % subset brightens on each hat.
-  let sh = select(0.0, u.shimmer, hash11(i ^ u32(u.hatCount) * 2654435761u) < 0.06);
+  let sh = select(0.0, u.shimmer, hash11(i ^ (u32(u.hatCount) * 2654435761u)) < 0.06);
   e *= 1.0 + 2.5 * sh;
   let tinted = p.tint < u.accent.a;
   return select(TEXT, u.accent.rgb * 1.6, tinted) * e * u.intensity;
@@ -149,8 +161,8 @@ fn colourOf(i: u32, p: P) -> vec3f {
   let len = length(dir);
   if (len < 1e-4) { dir = vec2f(1.0, 0.0); } else { dir = dir / len; }
   let n = vec2f(-dir.y, dir.x);
-  // P0 widths: 0.04 %-0.15 % of the short side, at least ~0.75 px; thinner lines dim instead.
-  let wpx = u.unit * (0.0004 + 0.0011 * p.depth * p.depth);
+  // P0 widths: 0.04 %-0.11 % of the short side, at least ~0.75 px; thinner lines dim instead.
+  let wpx = widthOf(p.depth);
   let hw = max(wpx, 0.75) * 0.5 + 0.75;
   let along = mix(a - dir * 0.5, b + dir * 0.5, q.x);
   let px = along + n * (q.y - 0.5) * 2.0 * hw;
@@ -175,7 +187,7 @@ fn colourOf(i: u32, p: P) -> vec3f {
   let px = p.pos + (q - 0.5) * 2.0 * (r + 1.0);
   o.pos = toClip(px, u.res, u.jitter);
   o.across = length((q - 0.5) * 2.0 * (r + 1.0));
-  let bright = smoothstep(0.7, 0.9, p.depth) * smoothstep(0.0, 0.5, p.life);
+  let bright = step(u.headCut, p.depth) * smoothstep(0.0, 0.5, p.life);
   o.col = vec4f(select(TEXT, u.accent.rgb * 1.6, p.tint < u.accent.a) * 2.2 * bright * u.intensity, r);
   if (bright <= 0.0 || p.life <= 0.0) { o.pos = vec4f(2.0, 2.0, 0.0, 1.0); }
   return o;
@@ -233,6 +245,10 @@ export class DriftScene implements Scene {
   private w = 1;
   private h = 1;
   private uni = new Float32Array(28);
+  /** Bright lines, soft lines and head dots per frame, whatever the tier (P0: ~2400 lines, a few hundred dots). */
+  static readonly HEROES = 800;
+  static readonly MIDS = 4000;
+  static readonly HEADS = 400;
   private steps = 0;
   private lastT: number | null = null;
   private simTime = 0;
@@ -335,9 +351,12 @@ export class DriftScene implements Scene {
     // Energy sets the flow speed (fraction of the short side per second).
     const energyDrive = f.confident ? f.energy : 0.6 * f.energy;
     const speed = 0.035 + 0.07 * energyDrive + 0.03 * f.drop;
-    // Line brightness: constant total light whatever the particle count and resolution.
-    const lineScale = (0.55 * REF_PARTICLES) / this.count;
-    const decay = Math.exp(-(1 / 60) / (0.55 + 0.35 * (1 - f.energy)));
+    // Dust brightness scales with 1 / count so the total dust light is the same on every tier.
+    const lineScale = REF_PARTICLES / this.count;
+    const heroCut = 1 - Math.min(1, DriftScene.HEROES / this.count);
+    const midCut = heroCut - Math.min(heroCut, DriftScene.MIDS / this.count);
+    const headCut = 1 - Math.min(1, DriftScene.HEADS / Math.max(1, this.count / 256));
+    const decay = Math.exp(-(1 / 60) / (1.0 + 0.6 * (1 - f.energy)));
     this.uni.set([
       this.w,
       this.h,
@@ -363,6 +382,10 @@ export class DriftScene implements Scene {
       decay,
       0.55 + 0.45 * p.intensity,
       unit,
+      heroCut,
+      midCut,
+      headCut,
+      0,
     ]);
   }
 

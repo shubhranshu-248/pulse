@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { StatusBar } from './components/StatusBar';
 import { TitleBar } from './components/TitleBar';
 import { gatherAdapterFacts } from './lib/webgpu-probe';
-import { PROBE_MODE, WORKSPACES, useApp } from './store';
+import { HarnessView } from './render/HarnessView';
+import { HARNESS_MODE, PROBE_MODE, WORKSPACES, useApp } from './store';
 import { Engine } from './workspaces/Engine';
 import { Live } from './workspaces/Live';
 import { Studio } from './workspaces/Studio';
@@ -33,6 +34,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setWorkspace]);
 
+  if (HARNESS_MODE) return <HarnessView />;
   return (
     <div className="app">
       <TitleBar />

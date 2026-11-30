@@ -21,7 +21,7 @@ struct U {
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var<storage, read> heights: array<f32, ${BARS}>;
 
-const TEXT = vec3f(0.80, 0.79, 0.76); // #E8E6E1 linear
+const TEXT = vec3f(0.78, 0.78, 0.78); // neutral: AgX keeps it from reading warm
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -42,7 +42,7 @@ fn camera(p: vec2f) -> vec2f {
   if (ii == ${BARS * 2}u) {
     // Floor line: spans the bars plus a margin, a few px tall (more on a pulse).
     let w = f32(${BARS}) * u.gap + 4.0 * u.gap;
-    let hh = 6.0 + 30.0 * u.floorPulse;
+    let hh = 5.0 + 10.0 * u.floorPulse;
     let p = vec2f(u.x0 - 2.0 * u.gap + q.x * w, u.floorY + (q.y - 0.5) * 2.0 * hh);
     o.pos = toClip(camera(p), u.res, u.jitter);
     o.local = vec2f((q.x - 0.5) * 2.0, (q.y - 0.5) * 2.0 * hh);
@@ -73,8 +73,8 @@ fn camera(p: vec2f) -> vec2f {
     // Floor: a thin accent line fading to the sides; widens and brightens on the downbeat pulse.
     let fadeX = 1.0 - smoothstep(0.55, 1.0, abs(in.local.x));
     let core = exp(-pow(in.local.y / 1.1, 2.0));
-    let pool = exp(-pow(in.local.y / (4.0 + 22.0 * u.floorPulse), 2.0)) * u.floorPulse;
-    let e = (0.35 * core + 0.55 * pool) * fadeX;
+    let pool = exp(-pow(in.local.y / (2.0 + 6.0 * u.floorPulse), 2.0)) * u.floorPulse;
+    let e = (0.45 * core + 0.3 * pool) * fadeX;
     return vec4f(acc * e * (0.8 + 1.6 * u.drop), 1.0);
   }
   let h = in.bar.x;
@@ -96,9 +96,9 @@ fn camera(p: vec2f) -> vec2f {
   let hn = clamp(h / u.maxH, 0.0, 1.0);
   let glow = u.accent.a;
   let body = TEXT * mix(0.06, 0.62, smoothstep(0.0, 0.7, v));
-  let tip = acc * (1.2 + 3.2 * glow) * (0.5 + 0.9 * hn) * (1.0 + 1.2 * u.drop);
+  let tip = acc * (2.0 + 4.0 * glow) * (0.5 + 0.9 * hn) * (1.0 + 1.2 * u.drop);
   var c = mix(body, tip, smoothstep(0.62, 0.98, v));
-  if (mirror) { c *= u.reflect * exp(-depth / (0.32 * u.maxH)); }
+  if (mirror) { c *= u.reflect * exp(-depth / (0.22 * u.maxH)); }
   return vec4f(c * cover, 1.0);
 }
 
@@ -188,14 +188,20 @@ export class ColumnsScene implements Scene {
   update(f: FeatureFrame, p: SceneParams): void {
     const L = columnsLayout(this.w, this.h);
     // Display range: the top 0.42 below a slowly following spectrum peak (dB-mapped bands).
+    // Neighbouring bands blended a little: the outline reads as one smooth envelope (P0 frame).
+    const band = (b: number): number => f.bands[Math.min(BARS - 1, Math.max(0, b))] ?? 0;
+    const smooth = new Float32Array(BARS);
+    for (let b = 0; b < BARS; b++) smooth[b] = 0.2 * band(b - 1) + 0.6 * band(b) + 0.2 * band(b + 1);
     let mx = 0;
-    for (let b = 0; b < BARS; b++) mx = Math.max(mx, f.bands[b] ?? 0);
+    for (let b = 0; b < BARS; b++) mx = Math.max(mx, smooth[b]!);
     const dt = Math.min(0.1, f.dt || 1 / 60);
     this.peak += (mx - this.peak) * (mx > this.peak ? 1 - Math.exp(-dt / 0.3) : 1 - Math.exp(-dt / 4));
     const floor = this.peak - 0.42;
     const scale = L.maxH * (0.42 + 0.58 * p.intensity) * (1 + 0.08 * f.drop);
     for (let b = 0; b < BARS; b++) {
-      const target = Math.min(1, Math.max(0, ((f.bands[b] ?? 0) - floor) / 0.42)) ** 1.25;
+      const x = Math.max(0, (smooth[b]! - floor) / 0.42);
+      // Soft knee: loud bands approach the top instead of clipping into flat plateaus.
+      const target = Math.min(1, (1 - Math.exp(-1.6 * x ** 1.2)) / (1 - Math.exp(-1.6 * 1.25)));
       const cur = this.level[b]!;
       const tau = target > cur ? 0.03 : 0.18; // attack 30 ms, release 180 ms
       this.level[b] = cur + (target - cur) * (1 - Math.exp(-dt / tau));
@@ -225,13 +231,13 @@ export class ColumnsScene implements Scene {
       1 + 0.015 * f.kick * (f.confident ? 1 : 0),
       cam[0]!,
       cam[1]!,
-      0.42,
-      0.05 + 0.1 * f.energy + 0.25 * f.drop,
+      0.3,
+      0.004 + 0.004 * f.energy + 0.02 * f.drop,
     ]);
   }
 
   post(f: FeatureFrame): Partial<PostParams> {
-    return { bloom: 0.07 + 0.08 * f.drop, exposure: 1 + 0.15 * f.drop };
+    return { bloom: 0.1 + 0.1 * f.drop, exposure: 1 + 0.15 * f.drop };
   }
 
   encode(enc: GPUCommandEncoder, target: RenderTarget, jitter: readonly [number, number]): void {

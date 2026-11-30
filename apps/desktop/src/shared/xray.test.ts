@@ -16,3 +16,15 @@ describe('xray args', () => {
     expect(ALLOWED_PERMISSIONS.has('notifications')).toBe(false);
   });
 });
+
+import { parseList, parseSize, safeName } from './harness';
+describe('harness args', () => {
+  it('parses sizes, lists and refuses path-like file names', () => {
+    expect(parseSize('1920x1080', [1, 1])).toEqual([1920, 1080]);
+    expect(parseSize('big', [640, 360])).toEqual([640, 360]);
+    expect(parseList('2,10.5,x,24')).toEqual([2, 10.5, 24]);
+    expect(safeName('columns-ultra-flash.json')).toBe('columns-ultra-flash.json');
+    expect(safeName('../evil.json')).toBeNull();
+    expect(safeName('a/b.png')).toBeNull();
+  });
+});

@@ -70,6 +70,20 @@ describe('analyseSong -> song.analysis.json', () => {
     expect(d.drops).toHaveLength(1);
     expect(Math.abs(d.drops[0]! - 24)).toBeLessThan(0.1);
   });
+  it('finds a drop that lands half a bar off the earlier bar grid within 100 ms', () => {
+    // 12 s groove, a 7 s breakdown (not a whole number of bars), then the drop at 19 s.
+    const groove = drumLoop({ durationSec: 12, tempo: [[0, 124]], pattern: 'rock', offset: 0 }).samples;
+    const build = mix(riser(7, SR, 0.3), chordPad(Array(4).fill(C[0]!), 2, SR, 0.05)).subarray(0, 7 * SR);
+    const main = drumLoop({
+      durationSec: 14,
+      tempo: [[0, 124]],
+      pattern: 'four',
+      offset: 0,
+      gain: 0.8,
+    }).samples;
+    const d = analyseSong({ channels: concat(groove, build, main), sampleRate: SR });
+    expect(d.drops.some((t) => Math.abs(t - 19) < 0.1)).toBe(true);
+  });
   it('handles silence: no onsets, no beats, zero confidence', () => {
     const s = analyseSong({ channels: new Float32Array(SR * 10), sampleRate: SR });
     expect(s.onsets.all).toEqual([]);

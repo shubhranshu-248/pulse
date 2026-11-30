@@ -1,4 +1,5 @@
 import type { AdapterFacts } from '../shared/probe';
+import type { HarnessArgs } from '../shared/harness';
 import type { XrayArgs } from '../shared/xray';
 
 declare global {
@@ -9,6 +10,9 @@ declare global {
       gpuName(): Promise<string>;
       xrayArgs(): Promise<XrayArgs>;
       xrayReport(report: unknown): Promise<void>;
+      harnessArgs(): Promise<HarnessArgs>;
+      harnessWrite(name: string, data: Uint8Array | string): Promise<boolean>;
+      harnessDone(summary: string, ok: boolean): Promise<void>;
     };
   }
 }
