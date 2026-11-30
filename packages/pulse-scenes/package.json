@@ -1,0 +1,20 @@
+{
+  "name": "@pulse/scenes",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Scenes: COLUMNS, DRIFT, ORBIT, HORIZON, FIELD, PRISM, X-RAY; modulation matrix (P3/P6).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@webgpu/types": "^0.1.74"
+  }
+}
