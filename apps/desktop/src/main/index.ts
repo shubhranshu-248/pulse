@@ -5,6 +5,13 @@ import type { ProbeReport, AdapterFacts, ChromiumGpuDevice } from '../shared/pro
 import { judgeProbe } from '../shared/probe';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
 
+// Cold-start breakdown (Section 12 budget < 3 s): every mark is ms since the process started.
+const marks: [string, number][] = [];
+const mark = (name: string): void => {
+  marks.push([name, Math.round(process.uptime() * 1000)]);
+};
+mark('main-start');
+
 // Hybrid laptops (Intel UHD + RTX 4080 Laptop): ask Chromium for the high-performance GPU.
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
@@ -19,6 +26,10 @@ const [winW, winH] = (flag('window-size') ?? '1440x900').split('x').map(Number);
 const WORKSPACE = flag('workspace');
 const CAPTURE = flag('capture'); // --capture=<file.png>: screenshot the window after --capture-delay ms, then quit (R7)
 const CAPTURE_DELAY = Number(flag('capture-delay') ?? 2500);
+// --scale=1 renders at exactly 1 device pixel per CSS pixel, so a 1920x1080 window fits a
+// 2560x1600 @ 150 % laptop screen and --capture PNGs come out at the requested size (R7).
+const SCALE = flag('scale');
+if (SCALE) app.commandLine.appendSwitch('force-device-scale-factor', SCALE);
 
 registerAppScheme();
 
@@ -52,7 +63,9 @@ function createWindow(): BrowserWindow {
   });
   win.once('ready-to-show', () => {
     // Cold-start budget: < 3 s (CLAUDE.md Section 12).
+    mark('ready-to-show');
     process.stdout.write(`PULSE_READY ${Math.round(process.uptime() * 1000)} ms\n`);
+    process.stdout.write(`PULSE_TIMING ${marks.map(([n, t]) => `${n}=${t}`).join(' ')}\n`);
     if (!PROBE) win.show();
     if (CAPTURE) {
       setTimeout(() => {
@@ -74,6 +87,8 @@ function createWindow(): BrowserWindow {
   const query: Record<string, string> = { platform: process.platform };
   if (PROBE) query['probe'] = '1';
   if (WORKSPACE) query['workspace'] = WORKSPACE;
+  win.webContents.once('did-finish-load', () => mark('did-finish-load'));
+  mark('load-url');
   void win.loadURL(rendererUrl(query));
   return win;
 }
@@ -93,6 +108,12 @@ async function chromiumGpus(): Promise<ChromiumGpuDevice[]> {
     return [];
   }
 }
+
+/** Name of the GPU Chromium is actually using (WebGPU hides it from the page). */
+ipcMain.handle('pulse:gpu-name', async () => {
+  const active = (await chromiumGpus()).find((g) => g.active);
+  return active?.deviceString ?? '';
+});
 
 ipcMain.handle('pulse:versions', () => ({
   app: app.getVersion(),
@@ -125,8 +146,10 @@ ipcMain.handle('pulse:probe-result', async (_e, adapter: AdapterFacts) => {
 app
   .whenReady()
   .then(() => {
+    mark('when-ready');
     serveRenderer(join(__dirname, '../renderer'));
     createWindow();
+    mark('window-created');
     if (PROBE)
       setTimeout(() => {
         process.stdout.write('PULSE_PROBE FAIL - timed out after 30 s\n');

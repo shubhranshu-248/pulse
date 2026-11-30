@@ -53,6 +53,11 @@ describe('adapterLabel', () => {
   it('uses the description when present', () => {
     expect(adapterLabel(base)).toBe('NVIDIA GeForce RTX 4080 Laptop GPU - WebGPU');
   });
+  it('falls back to the Chromium GPU name when WebGPU blanks the description', () => {
+    expect(adapterLabel({ ...base, description: '', gpuName: 'NVIDIA GeForce RTX 4080 Laptop GPU' })).toBe(
+      'NVIDIA GeForce RTX 4080 Laptop GPU - WebGPU',
+    );
+  });
   it('marks software adapters', () => {
     expect(adapterLabel({ ...base, description: 'SwiftShader Device' })).toContain('(software)');
   });

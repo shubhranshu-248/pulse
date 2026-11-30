@@ -175,7 +175,7 @@ button {
 .card {
   width: 100%;
   max-width: 620px;
-  margin-top: 32px;
+  margin: 4px 0 28px;
   text-align: left;
   background: var(--surface);
   border: var(--hair);
@@ -256,4 +256,37 @@ button {
 }
 .dot.off {
   background: var(--text-3);
+}
+
+/* Compact header when a workspace shows tools above its roadmap (Engine diagnostics). */
+.empty.with-tools {
+  padding-top: 4vh;
+}
+.empty.with-tools .empty-mark {
+  width: 120px;
+  margin-bottom: 18px;
+}
+
+/* Brand scrollbars: thin hairline thumb on charcoal, no arrows. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 5px;
+  border: 3px solid var(--bg);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+}
+::-webkit-scrollbar-button {
+  display: none;
 }

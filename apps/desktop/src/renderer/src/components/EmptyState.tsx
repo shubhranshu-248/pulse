@@ -18,10 +18,11 @@ export function EmptyState({
   children?: ReactNode;
 }) {
   return (
-    <section className="empty">
+    <section className={children ? 'empty with-tools' : 'empty'}>
       <img className="empty-mark" src={mark} alt="" />
       <h1>{title}</h1>
       <p className="muted">{line}</p>
+      {children}
       <ul className="upcoming">
         {upcoming.map((u) => (
           <li key={u.what}>
@@ -30,7 +31,6 @@ export function EmptyState({
           </li>
         ))}
       </ul>
-      {children}
     </section>
   );
 }

@@ -11,10 +11,13 @@ export function App() {
   const { workspace, setWorkspace, setAdapter } = useApp();
 
   useEffect(() => {
-    void gatherAdapterFacts().then((facts) => {
-      setAdapter(facts);
-      if (PROBE_MODE && 'pulse' in window) void window.pulse.reportProbe(facts);
-    });
+    void (async () => {
+      const facts = await gatherAdapterFacts();
+      const gpuName = 'pulse' in window ? await window.pulse.gpuName() : '';
+      const withName = gpuName ? { ...facts, gpuName } : facts;
+      setAdapter(withName);
+      if (PROBE_MODE && 'pulse' in window) void window.pulse.reportProbe(withName);
+    })();
   }, [setAdapter]);
 
   useEffect(() => {

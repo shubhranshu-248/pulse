@@ -18,6 +18,8 @@ export interface AdapterFacts {
   readonly crossOriginIsolated: boolean;
   readonly sharedArrayBuffer: boolean;
   readonly deviceOk: boolean;
+  /** Active GPU name from Chromium's GPU info (WebGPU itself blanks `description` for privacy). */
+  readonly gpuName?: string;
   readonly error?: string;
 }
 
@@ -63,7 +65,10 @@ export function judgeProbe(f: AdapterFacts): ProbeVerdict {
 export function adapterLabel(f: AdapterFacts): string {
   if (!f.webgpu) return 'No WebGPU';
   const name =
-    f.description || [f.vendor, f.architecture, f.device].filter(Boolean).join(' ') || 'Unknown adapter';
+    f.description ||
+    f.gpuName ||
+    [f.vendor, f.architecture, f.device].filter(Boolean).join(' ') ||
+    'Unknown adapter';
   return `${name} - WebGPU${classifyAdapter(f) === 'software' ? ' (software)' : ''}`;
 }
 
