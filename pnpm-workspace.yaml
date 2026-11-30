@@ -3,3 +3,7 @@ packages:
   - apps/*
   - tools/golden
 # No dependency needs an install script: Electron 45+ downloads its binary on first run.
+# esbuild (via tsx/vite) ships its binary as an optional @esbuild/* package; its postinstall only
+# re-checks it. Deny it explicitly so pnpm 12 (strict builds) does not fail the install.
+allowBuilds:
+  esbuild: false
