@@ -290,3 +290,210 @@ button {
 ::-webkit-scrollbar-button {
   display: none;
 }
+
+/* ---------- Engine workspace (P2): sidebar + X-RAY + cards, per the P0 engine mockup ---------- */
+.engine {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 10px;
+  height: 100%;
+  padding: 10px;
+}
+.engine .card {
+  max-width: none;
+  margin: 0;
+}
+.engine-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px;
+  min-height: 0;
+  overflow: auto;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  color: var(--text-2);
+}
+.nav-item span:not(.tag) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-item.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.nav-item.off {
+  color: var(--text-3);
+}
+.nav-item .tag {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 0 6px;
+}
+.nav-section {
+  margin: 18px 10px 8px;
+  padding-top: 14px;
+  border-top: var(--hair);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px;
+}
+.source-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: var(--hair);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--t) var(--ease),
+    color var(--t) var(--ease);
+}
+.source-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.source-btn.on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.source-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.source-btn:focus-visible,
+.chip-btn:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.now-source {
+  padding: 14px 10px 6px;
+}
+.now-name {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.small {
+  font-size: 11.5px;
+}
+.pad {
+  padding: 12px 16px;
+}
+.engine-nav .problems {
+  padding: 8px 10px;
+}
+.engine-main {
+  display: grid;
+  grid-template-rows: minmax(300px, 1fr) auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.engine-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.engine-row .kv-row {
+  grid-template-columns: 170px 1fr;
+  padding: 2px 0;
+}
+.gpu-preview.small {
+  height: 64px;
+}
+.xray {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.xray .card-head {
+  gap: 6px;
+  padding: 9px 14px;
+}
+.xray-sub {
+  margin-left: 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip-btn {
+  padding: 2px 9px;
+  border: var(--hair);
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.chip-btn.on {
+  color: var(--text);
+  background: var(--accent-dim);
+}
+.xray-plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.xray-plot canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.xray-idle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.xray-info {
+  position: absolute;
+  top: 46px;
+  right: 18px;
+  min-width: 220px;
+  padding: 12px 14px;
+  background: rgb(14 15 17 / 0.9);
+  border: var(--hair);
+  border-radius: var(--radius-s);
+  font-size: 11.5px;
+  line-height: 1.6;
+  pointer-events: none;
+}
+.xray-bpm {
+  font-size: 22px;
+  font-weight: 300;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.xray-offline {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: var(--hair);
+  color: var(--text-3);
+}

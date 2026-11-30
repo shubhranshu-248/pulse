@@ -1,0 +1,23 @@
+{
+  "id": "s19-ambient",
+  "engineVersion": "0.2.0",
+  "bpm": 0,
+  "key": "A minor",
+  "beats": [],
+  "downbeats": [],
+  "drops": [],
+  "sections": [
+    {
+      "start": 0,
+      "label": "A"
+    },
+    {
+      "start": 8.998,
+      "label": "B"
+    },
+    {
+      "start": 21.002,
+      "label": "C"
+    }
+  ]
+}

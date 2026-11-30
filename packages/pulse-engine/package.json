@@ -3,10 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Listening engine: capture, FFT, onsets, tempo, predicted beats, key, sections (P2).",
+  "description": "Listening engine: FFT, onsets, drum split, tempo, beats + predictor, downbeats, key, sections, drops, feature bus (8.1).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./synth": "./src/synth.ts",
+    "./ring-buffer": "./src/live/ring-buffer.ts"
   },
   "scripts": {
     "lint": "eslint src",
@@ -15,5 +17,8 @@
   },
   "devDependencies": {
     "@pulse/config": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

@@ -17,7 +17,9 @@
     "probe": "pnpm --filter @pulse/desktop probe",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs"
+    "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs",
+    "golden:build": "pnpm --filter @pulse/tools-golden build-set",
+    "golden:check": "pnpm --filter @pulse/tools-golden check-set"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -26,6 +28,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
