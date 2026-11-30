@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AXIS_H, heatRamp, hsl, layoutLanes } from './xray-draw';
+import { AXIS_H, heatRamp, hsl, layoutLanes, lift, spectrumPeak } from './xray-draw';
 
 describe('X-RAY layout', () => {
   it('stacks every lane top to bottom above the axis', () => {
@@ -30,5 +30,15 @@ describe('X-RAY layout', () => {
     expect(r[0]! + r[1]! + r[2]!).toBeLessThan(80);
     expect(r[255 * 3]! + r[255 * 3 + 1]! + r[255 * 3 + 2]!).toBeGreaterThan(400);
     expect(hsl(0, 100, 50)).toEqual([255, 0, 0]);
+  });
+  it('spectrum scale follows the loudest band in view, so quiet input still shows', () => {
+    const quiet = [{ bands: new Float32Array(64).fill(0.3) }];
+    quiet[0]!.bands[10] = 0.4;
+    const peak = spectrumPeak(quiet);
+    expect(peak).toBeCloseTo(0.4, 6);
+    const shown = lift(quiet[0]!.bands, peak);
+    expect(shown[10]).toBeCloseTo(1, 6);
+    expect(shown[0]!).toBeGreaterThan(0.7);
+    expect(lift(new Float32Array(64), 0)[0]).toBe(0);
   });
 });

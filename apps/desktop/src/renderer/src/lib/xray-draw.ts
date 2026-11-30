@@ -121,10 +121,22 @@ function heatStrip(
   g.drawImage(scratch, x0, y, x1 - x0, h);
 }
 
-/** Spectrum display: bands raised so quiet detail shows (dB-mapped already; stretch 0.45-1). */
-function lift(bands: Float32Array): Float32Array {
+/** Display range of the spectrum (dB-mapped 0-1 bands): the top `SPECTRUM_RANGE` below the loudest band in view. */
+export const SPECTRUM_RANGE = 0.55;
+
+/** Loudest band value among the frames in view (sets the spectrum colour scale; quiet mic input stays visible). */
+export function spectrumPeak(frames: readonly { bands: Float32Array }[]): number {
+  let peak = 0;
+  for (const f of frames) for (const v of f.bands) if (v > peak) peak = v;
+  return peak;
+}
+
+/** Spectrum display: map [peak - range, peak] to 0-1. */
+export function lift(bands: Float32Array, peak: number): Float32Array {
   const out = new Float32Array(bands.length);
-  for (let i = 0; i < bands.length; i++) out[i] = Math.max(0, ((bands[i] ?? 0) - 0.45) / 0.55);
+  if (peak < 0.05) return out; // silence stays dark
+  const floor = peak - SPECTRUM_RANGE;
+  for (let i = 0; i < bands.length; i++) out[i] = Math.max(0, ((bands[i] ?? 0) - floor) / SPECTRUM_RANGE);
   return out;
 }
 
@@ -176,10 +188,11 @@ export function drawXray(g: CanvasRenderingContext2D, f: XrayFrame): void {
     g.stroke();
     const pad = 4;
     switch (lane.id) {
-      case 'spectrum':
+      case 'spectrum': {
+        const peak = spectrumPeak(visibleFrames);
         heatStrip(
           g,
-          visibleFrames.map((fr) => lift(fr.bands)),
+          visibleFrames.map((fr) => lift(fr.bands, peak)),
           64,
           ramp,
           xa,
@@ -188,6 +201,7 @@ export function drawXray(g: CanvasRenderingContext2D, f: XrayFrame): void {
           h - 2 * pad,
         );
         break;
+      }
       case 'chroma':
         heatStrip(
           g,
