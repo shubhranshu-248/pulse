@@ -5,8 +5,7 @@ node_modules/
 # build output
 dist/
 out/
-build/*
-!build/icons/
+/build/
 release/
 .turbo/
 *.tsbuildinfo

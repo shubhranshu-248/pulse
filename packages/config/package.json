@@ -1,0 +1,10 @@
+{
+  "name": "@pulse/config",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Shared TypeScript configuration for every PULSE package.",
+  "files": [
+    "tsconfig.base.json"
+  ]
+}

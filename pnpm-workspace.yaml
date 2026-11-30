@@ -1,0 +1,4 @@
+packages:
+  - packages/*
+  - apps/*
+# No dependency needs an install script: Electron 45+ downloads its binary on first run.
