@@ -54,3 +54,22 @@ export class TierGovernor {
     return false;
   }
 }
+
+/** What each tier changes (P4: Live keeps 60 fps by dropping tiers; Studio always renders Ultra). */
+export interface TierSettings {
+  /** Scene render resolution relative to the output. */
+  renderScale: number;
+  /** DRIFT particle count. */
+  particles: number;
+  /** Bloom mip levels. */
+  bloomLevels: number;
+  /** Temporal anti-aliasing (jitter + history). */
+  taa: boolean;
+}
+
+export const TIER_SETTINGS: Readonly<Record<Tier, TierSettings>> = {
+  ultra: { renderScale: 1, particles: 1 << 20, bloomLevels: 6, taa: true },
+  high: { renderScale: 1, particles: 1 << 19, bloomLevels: 5, taa: true },
+  medium: { renderScale: 0.85, particles: 1 << 18, bloomLevels: 5, taa: true },
+  low: { renderScale: 0.67, particles: 1 << 17, bloomLevels: 4, taa: false },
+};
