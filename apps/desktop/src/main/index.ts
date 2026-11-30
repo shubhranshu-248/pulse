@@ -17,6 +17,8 @@ const PROBE = flag('probe') !== undefined;
 const PROBE_OUT = flag('probe-out');
 const [winW, winH] = (flag('window-size') ?? '1440x900').split('x').map(Number);
 const WORKSPACE = flag('workspace');
+const CAPTURE = flag('capture'); // --capture=<file.png>: screenshot the window after --capture-delay ms, then quit (R7)
+const CAPTURE_DELAY = Number(flag('capture-delay') ?? 2500);
 
 registerAppScheme();
 
@@ -49,7 +51,19 @@ function createWindow(): BrowserWindow {
     },
   });
   win.once('ready-to-show', () => {
+    // Cold-start budget: < 3 s (CLAUDE.md Section 12).
+    process.stdout.write(`PULSE_READY ${Math.round(process.uptime() * 1000)} ms\n`);
     if (!PROBE) win.show();
+    if (CAPTURE) {
+      setTimeout(() => {
+        void win.webContents.capturePage().then((img) => {
+          writeFileSync(CAPTURE, img.toPNG());
+          const { width, height } = img.getSize();
+          process.stdout.write(`PULSE_CAPTURE ${width}x${height} ${CAPTURE}\n`);
+          app.exit(0);
+        });
+      }, CAPTURE_DELAY);
+    }
   });
   // External links open in the user's browser; the app never navigates away from itself.
   win.webContents.setWindowOpenHandler(({ url }) => {
