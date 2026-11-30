@@ -1,6 +1,6 @@
 /** Render-harness options passed from main to the renderer (Card 16 measurements). */
 export interface HarnessArgs {
-  mode: 'scene-test' | 'benchmark' | null;
+  mode: 'scene-test' | 'benchmark' | 'soak' | null;
   scene: string;
   tier: string;
   width: number;
@@ -28,4 +28,11 @@ export function parseList(v: string | undefined): number[] {
 /** Only plain file names may be written into the harness output folder (no paths). */
 export function safeName(name: string): string | null {
   return /^[\w.-]{1,120}$/.test(name) && !name.startsWith('.') ? name : null;
+}
+
+/** A display the projector output can go to (stage mode). */
+export interface DisplayInfo {
+  id: number;
+  label: string;
+  primary: boolean;
 }

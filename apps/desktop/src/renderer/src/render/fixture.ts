@@ -47,3 +47,38 @@ export function fixtureAnalysis(): SongAnalysis {
   cached ??= analyseSong({ channels: fixtureSong().samples, sampleRate: 44100 });
   return cached;
 }
+
+/** The fixture analysis repeated end to end to cover `seconds` (soak tests: one monotonic clock). */
+export function loopedAnalysis(seconds: number): SongAnalysis {
+  const a = fixtureAnalysis();
+  const reps = Math.max(1, Math.ceil(seconds / a.durationSec));
+  const shift = (xs: number[]): number[] =>
+    Array.from({ length: reps }, (_, r) => xs.map((t) => t + r * a.durationSec)).flat();
+  const tile = <T>(xs: T[]): T[] => Array.from({ length: reps }, () => xs).flat();
+  return {
+    ...a,
+    durationSec: a.durationSec * reps,
+    beats: shift(a.beats),
+    beatConfidence: tile(a.beatConfidence),
+    downbeats: shift(a.downbeats),
+    onsets: {
+      all: shift(a.onsets.all),
+      kick: shift(a.onsets.kick),
+      snare: shift(a.onsets.snare),
+      hat: shift(a.onsets.hat),
+    },
+    energy: tile(a.energy),
+    centroid: tile(a.centroid),
+    bands64Hop: tileBase64(a.bands64Hop, reps),
+    chroma12Hop: tileBase64(a.chroma12Hop, reps),
+    sections: Array.from({ length: reps }, (_, r) =>
+      a.sections.map((s) => ({ ...s, start: s.start + r * a.durationSec, end: s.end + r * a.durationSec })),
+    ).flat(),
+    drops: shift(a.drops),
+  };
+}
+
+function tileBase64(b64: string, reps: number): string {
+  const bin = atob(b64);
+  return btoa(bin.repeat(reps));
+}

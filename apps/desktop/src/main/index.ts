@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { BrowserWindow, app, desktopCapturer, ipcMain, session, shell } from 'electron';
+import { BrowserWindow, app, desktopCapturer, ipcMain, screen, session, shell } from 'electron';
 import type { ProbeReport, AdapterFacts, ChromiumGpuDevice } from '../shared/probe';
 import { judgeProbe } from '../shared/probe';
 import { parseList, parseSize, safeName, type HarnessArgs } from '../shared/harness';
@@ -42,17 +42,25 @@ let lastXrayReport: unknown = null;
 // Render harness (P3, Card 16): --scene-test=<COLUMNS|DRIFT> or --benchmark[=<scene>], with
 // --tier --size=WxH --fps --seconds --from --stills=<s,s> --out=<folder>. Writes PNGs + JSON, quits.
 const SCENE_TEST = flag('scene-test');
+const SOAK = flag('soak'); // --soak=<SCENE>:<tier|auto>:<seconds>
 const BENCHMARK = flag('benchmark');
 const HARNESS_OUT = flag('out');
 const [hW, hH] = parseSize(flag('size'), [1920, 1080]);
 const HARNESS: HarnessArgs = {
-  mode: SCENE_TEST !== undefined ? 'scene-test' : BENCHMARK !== undefined ? 'benchmark' : null,
-  scene: (SCENE_TEST || BENCHMARK || 'COLUMNS').toUpperCase(),
-  tier: flag('tier') ?? 'ultra',
+  mode:
+    SCENE_TEST !== undefined
+      ? 'scene-test'
+      : BENCHMARK !== undefined
+        ? 'benchmark'
+        : SOAK !== undefined
+          ? 'soak'
+          : null,
+  scene: (SCENE_TEST || BENCHMARK || SOAK?.split(':')[0] || 'COLUMNS').toUpperCase(),
+  tier: SOAK?.split(':')[1] ?? flag('tier') ?? 'ultra',
   width: hW,
   height: hH,
   fps: Number(flag('fps') ?? 60),
-  seconds: Number(flag('seconds') ?? 30),
+  seconds: Number(SOAK?.split(':')[2] ?? flag('seconds') ?? 30),
   from: Number(flag('from') ?? 6),
   stills: parseList(flag('stills') ?? '10,19.9,20.3,21,30'),
 };
@@ -161,6 +169,53 @@ ipcMain.handle('pulse:xray-args', (): XrayArgs => {
   if (XRAY_SEEK !== undefined) out.seek = XRAY_SEEK;
   if (MUTE) out.mute = true;
   return out;
+});
+
+// ---- Stage mode (P3): projector output window on a chosen display -----------------------------
+let outputWin: BrowserWindow | null = null;
+
+ipcMain.handle('pulse:displays', () =>
+  screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    label: `Display ${i + 1}${d.label ? ` · ${d.label}` : ''} ${d.size.width}x${d.size.height}`,
+    primary: d.id === screen.getPrimaryDisplay().id,
+  })),
+);
+
+ipcMain.handle('pulse:open-output', (_e, displayId: number) => {
+  const d = screen.getAllDisplays().find((x) => x.id === displayId) ?? screen.getPrimaryDisplay();
+  outputWin?.close();
+  const win = new BrowserWindow({
+    x: d.bounds.x,
+    y: d.bounds.y,
+    width: d.bounds.width,
+    height: d.bounds.height,
+    fullscreen: true,
+    frame: false,
+    backgroundColor: '#0E0F11',
+    title: 'PULSE output',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.on('closed', () => {
+    if (outputWin === win) outputWin = null;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('pulse:output-closed');
+  });
+  void win.loadURL(rendererUrl({ platform: process.platform, output: '1' }));
+  outputWin = win;
+  return true;
+});
+
+ipcMain.handle('pulse:close-output', () => {
+  outputWin?.close();
+  outputWin = null;
 });
 
 ipcMain.handle('pulse:harness-args', (): HarnessArgs => HARNESS);

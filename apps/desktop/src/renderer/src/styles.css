@@ -505,3 +505,280 @@ button {
   height: 100vh;
   color: var(--text-2);
 }
+
+/* ---------- Live workspace (P3 stage mode), per the P0 live mockup ---------- */
+.live {
+  display: grid;
+  grid-template-columns: 250px 1fr 280px;
+  gap: 10px;
+  height: 100%;
+  padding: 10px;
+  min-height: 0;
+}
+.live .card {
+  max-width: none;
+  margin: 0;
+}
+.live-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+}
+.live-main {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.projector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.projector .card-head {
+  gap: 8px;
+  padding: 9px 14px;
+}
+.projector-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+}
+.projector-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.proj-chips {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+.proj-chips span {
+  padding: 3px 9px;
+  border: var(--hair);
+  border-radius: 999px;
+  background: rgb(14 15 17 / 0.8);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.proj-problem {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+}
+.display-pick {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: var(--hair);
+  border-radius: var(--radius-s);
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 11.5px;
+}
+.chip-btn .ico {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.big-bpm {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 30px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+.bar-dots {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.bar-dots span {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  transition: background var(--t-fast) var(--ease);
+}
+.bar-dots span.on {
+  background: var(--accent);
+}
+.kv.tight {
+  padding: 0;
+}
+.kv.tight .kv-row {
+  grid-template-columns: 80px 1fr;
+  padding: 2px 0;
+}
+.warn-line {
+  display: flex;
+  gap: 6px;
+  color: var(--warn);
+  font-size: 11.5px;
+}
+.row-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.tap-dashes {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+.tap-dashes span {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+}
+.tap-dashes span.on {
+  background: var(--accent);
+}
+.deck-head {
+  margin: 0 2px 6px;
+  letter-spacing: 0.04em;
+}
+.deck-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.deck-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px;
+  border: var(--hair);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--t) var(--ease),
+    color var(--t) var(--ease);
+}
+.deck-tile:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.deck-tile.live {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.deck-tile.cued {
+  border-style: dashed;
+  border-color: var(--text-2);
+}
+.deck-n {
+  font-size: 10px;
+  color: var(--text-3);
+}
+.deck-art {
+  width: 100%;
+  height: 42px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+.art-columns {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5px, rgb(232 230 225 / 0.55) 5px 7px) bottom / 100% 60%
+      no-repeat,
+    var(--bg);
+}
+.art-drift {
+  background:
+    repeating-radial-gradient(ellipse at 30% 120%, transparent 0 6px, rgb(232 230 225 / 0.22) 6px 7px),
+    var(--bg);
+}
+.deck-name {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+.deck-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 10px;
+}
+.master {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.fader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.fader input {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 170px;
+  accent-color: var(--accent);
+}
+.later {
+  opacity: 0.7;
+}
+.engine-row.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.bench-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.bench-name {
+  display: flex;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.bench-bar {
+  flex-basis: 100%;
+  height: 3px;
+  background: var(--surface-2);
+  border-radius: 2px;
+}
+.bench-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.bench-bar span.over {
+  background: var(--warn);
+}
+.output-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  background: var(--bg);
+}
+.harness-line {
+  position: fixed;
+  left: 12px;
+  bottom: 10px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}

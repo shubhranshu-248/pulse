@@ -323,6 +323,22 @@ importers:
         specifier: workspace:*
         version: link:../config
 
+  tools/flash:
+    dependencies:
+      '@pulse/render':
+        specifier: workspace:*
+        version: link:../../packages/pulse-render
+    devDependencies:
+      '@pulse/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      '@webgpu/types':
+        specifier: ^0.1.74
+        version: 0.1.74
+
   tools/golden:
     dependencies:
       '@pulse/engine':

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { runSoak } from './soak';
 import { TIERS, acquireGpu, type Tier } from '@pulse/render';
 import { AVAILABLE_SCENES, type SceneId } from '@pulse/scenes';
 import { runBenchmark, runSceneTest } from './harness';
@@ -6,6 +7,7 @@ import { runBenchmark, runSceneTest } from './harness';
 /** Full-window status for the render harness (--scene-test / --benchmark); quits when done. */
 export function HarnessView() {
   const [line, setLine] = useState('Starting the render harness…');
+  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     void (async () => {
       const api = window.pulse;
@@ -25,6 +27,32 @@ export function HarnessView() {
           await api.harnessDone(
             `benchmark ${scene} pick=${r.pick} ${r.results.map((x) => `${x.tier}:p99=${x.p99Ms.toFixed(1)}`).join(' ')} gpu="${gpu}"${r.gpuErrors.length ? ` gpuErrors=${r.gpuErrors.length}` : ''}`,
             r.gpuErrors.length === 0,
+          );
+          return;
+        }
+        if (args.mode === 'soak') {
+          const c = canvas.current;
+          if (!c) throw new Error('no canvas');
+          c.width = Math.round(c.clientWidth * (window.devicePixelRatio || 1));
+          c.height = Math.round(c.clientHeight * (window.devicePixelRatio || 1));
+          const xr = await api.xrayArgs();
+          const soakTier =
+            args.tier === 'auto'
+              ? 'auto'
+              : (TIERS as readonly string[]).includes(args.tier)
+                ? (args.tier as Tier)
+                : 'ultra';
+          const r = await runSoak(
+            c,
+            { scene, tier: soakTier, seconds: args.seconds, ...(xr.file ? { file: xr.file } : {}) },
+            (f) => setLine(`Soak ${scene} ${soakTier} ${Math.round(f * 100)} %`),
+          );
+          const name = `soak-${scene.toLowerCase()}-${String(soakTier)}-${args.seconds}s.json`;
+          await api.harnessWrite(name, JSON.stringify(r, null, 1));
+          const w = r['workMs'] as { p50: number; p99: number };
+          await api.harnessDone(
+            `soak ${scene} ${String(soakTier)} final=${String(r['finalTier'])} work p50=${w.p50.toFixed(2)}ms p99=${w.p99.toFixed(2)}ms dropped=${String(r['droppedFrames'])} changes=${(r['tierChanges'] as unknown[]).length} gpu="${String(r['gpu'])}"`,
+            Boolean(r['pass']),
           );
           return;
         }
@@ -60,5 +88,10 @@ export function HarnessView() {
       }
     })();
   }, []);
-  return <div className="harness">{line}</div>;
+  return (
+    <div className="harness">
+      <canvas ref={canvas} className="output-canvas" />
+      <div className="harness-line">{line}</div>
+    </div>
+  );
 }

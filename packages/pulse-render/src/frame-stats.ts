@@ -34,6 +34,11 @@ export class FrameStats {
     };
   }
 
+  /** How many samples exceed `ms` (e.g. frames that missed a refresh). */
+  countAbove(ms: number): number {
+    return this.times.filter((t) => t > ms).length;
+  }
+
   reset(): void {
     this.times.length = 0;
   }

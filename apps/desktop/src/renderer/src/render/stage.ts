@@ -65,7 +65,11 @@ export class Stage {
 
   /** Render the frame at time t into `output`. Returns the feature frame used. */
   render(t: number, output: GPUTexture, extra: Partial<PostParams> = {}): FeatureFrame {
-    const f = this.snap.frame(t);
+    return this.renderFrame(this.snap.frame(t), output, extra);
+  }
+
+  /** Render a ready-made feature frame (the projector window receives frames from the main window). */
+  renderFrame(f: FeatureFrame, output: GPUTexture, extra: Partial<PostParams> = {}): FeatureFrame {
     this.last = f;
     const c = this.controls;
     const accent = accentLinear(c.key, c.mode, f.energy, f.centroid);

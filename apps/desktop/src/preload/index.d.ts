@@ -1,5 +1,5 @@
 import type { AdapterFacts } from '../shared/probe';
-import type { HarnessArgs } from '../shared/harness';
+import type { DisplayInfo, HarnessArgs } from '../shared/harness';
 import type { XrayArgs } from '../shared/xray';
 
 declare global {
@@ -13,6 +13,10 @@ declare global {
       harnessArgs(): Promise<HarnessArgs>;
       harnessWrite(name: string, data: Uint8Array | string): Promise<boolean>;
       harnessDone(summary: string, ok: boolean): Promise<void>;
+      displays(): Promise<DisplayInfo[]>;
+      openOutput(displayId: number): Promise<boolean>;
+      closeOutput(): Promise<void>;
+      onOutputClosed(fn: () => void): () => void;
     };
   }
 }
