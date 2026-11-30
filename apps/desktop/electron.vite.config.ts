@@ -22,5 +22,7 @@ export default defineConfig({
     server: { headers: isolationHeaders },
     preview: { headers: isolationHeaders },
     plugins: [react()],
+    // Module workers (live analysis, offline analysis) and the capture AudioWorklet (ES module).
+    worker: { format: 'es' },
   },
 });

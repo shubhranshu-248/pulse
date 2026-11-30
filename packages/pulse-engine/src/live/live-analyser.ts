@@ -81,6 +81,7 @@ export class LiveAnalyser {
   private key: ReturnType<typeof estimateKey> = estimateKey(new Float64Array(12));
   private drive: number[] = [];
   private drivePeak = 0;
+  private fluxPeak = 0;
   private readonly lowHold = new Smoother(0.01, 0.6);
   private lastDrop = -Infinity;
   private lastState: LiveState;
@@ -136,7 +137,9 @@ export class LiveAnalyser {
     const dt = 1 / this.fps;
     const energy = this.eS.step(rmsToUnit(f.rms), dt);
     const centroid = this.cS.step(f.rms > 1e-4 ? centroidToUnit(f.centroidHz) : 0, dt);
-    frames.push({ time: t, energy, centroid, bands: f.bands, chroma: f.chroma });
+    this.fluxPeak = Math.max(f.flux, this.fluxPeak * Math.exp(-dt / 8));
+    const onset = this.fluxPeak > 1e-9 ? f.flux / this.fluxPeak : 0;
+    frames.push({ time: t, energy, centroid, bands: f.bands, chroma: f.chroma, onset });
 
     // Onsets (stamped on the attack: frame centre + bias, confirmed one frame later).
     const tb = t + ONSET_BIAS_SEC;
@@ -158,12 +161,9 @@ export class LiveAnalyser {
     }
     if (++this.framesSinceTempo >= Math.round(this.fps / 2) && this.env.length >= this.fps * 4) {
       this.framesSinceTempo = 0;
-      const cur = this.predictor.state;
-      const est = estimateTempo(this.env, {
-        fps: this.fps,
-        priorBpm: cur.locked ? cur.bpm : 120,
-        priorOctaves: cur.locked ? 0.5 : 0.75,
-      });
+      // Always the musical prior (120 BPM): centring it on the current tempo would let a wrong
+      // octave reinforce itself. Stability comes from the predictor's agreement counters.
+      const est = estimateTempo(this.env, { fps: this.fps });
       this.bpmConf = est.confidence;
       if (est.bpm > 0) {
         const recent = Math.round(this.fps * 4);

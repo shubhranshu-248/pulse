@@ -1,8 +1,9 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { BrowserWindow, app, ipcMain, shell } from 'electron';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { BrowserWindow, app, desktopCapturer, ipcMain, session, shell } from 'electron';
 import type { ProbeReport, AdapterFacts, ChromiumGpuDevice } from '../shared/probe';
 import { judgeProbe } from '../shared/probe';
+import { ALLOWED_PERMISSIONS, parseSeek, type XrayArgs } from '../shared/xray';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
 
 // Cold-start breakdown (Section 12 budget < 3 s): every mark is ms since the process started.
@@ -29,6 +30,17 @@ const CAPTURE_DELAY = Number(flag('capture-delay') ?? 2500);
 // --scale=1 renders at exactly 1 device pixel per CSS pixel, so a 1920x1080 window fits a
 // 2560x1600 @ 150 % laptop screen and --capture PNGs come out at the requested size (R7).
 const SCALE = flag('scale');
+// X-RAY (P2, Card 13): --xray-file=<song> loads a song into the Engine workspace on start,
+// --xray-seek=<s> starts it later, --mute plays silently, --xray-report=<file.json> writes the
+// X-RAY numbers (latency, lock time, live vs offline beats) when the capture is taken or on quit.
+const XRAY_FILE = flag('xray-file');
+const XRAY_SEEK = parseSeek(flag('xray-seek'));
+const XRAY_REPORT = flag('xray-report');
+const MUTE = flag('mute') !== undefined;
+let lastXrayReport: unknown = null;
+const writeXrayReport = (): void => {
+  if (XRAY_REPORT && lastXrayReport) writeFileSync(XRAY_REPORT, JSON.stringify(lastXrayReport, null, 2));
+};
 if (SCALE) app.commandLine.appendSwitch('force-device-scale-factor', SCALE);
 
 registerAppScheme();
@@ -59,6 +71,8 @@ function createWindow(): BrowserWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      // Songs passed with --xray-file start without a click (captures run unattended).
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   win.once('ready-to-show', () => {
@@ -71,6 +85,7 @@ function createWindow(): BrowserWindow {
       setTimeout(() => {
         void win.webContents.capturePage().then((img) => {
           writeFileSync(CAPTURE, img.toPNG());
+          writeXrayReport();
           const { width, height } = img.getSize();
           process.stdout.write(`PULSE_CAPTURE ${width}x${height} ${CAPTURE}\n`);
           app.exit(0);
@@ -121,6 +136,40 @@ ipcMain.handle('pulse:versions', () => ({
   chrome: process.versions.chrome,
 }));
 
+ipcMain.handle('pulse:xray-args', (): XrayArgs => {
+  const out: XrayArgs = {};
+  if (XRAY_FILE) out.file = { name: basename(XRAY_FILE), bytes: readFileSync(XRAY_FILE) };
+  if (XRAY_SEEK !== undefined) out.seek = XRAY_SEEK;
+  if (MUTE) out.mute = true;
+  return out;
+});
+
+ipcMain.handle('pulse:xray-report', (_e, report: unknown) => {
+  lastXrayReport = {
+    when: new Date().toISOString(),
+    file: XRAY_FILE ? basename(XRAY_FILE) : null,
+    ...(report as object),
+  };
+});
+
+/** Microphone + system audio only; the app asks for nothing else (P8: offline, local, private). */
+function setupCapturePermissions(): void {
+  const s = session.defaultSession;
+  s.setPermissionRequestHandler((_wc, permission, cb) => cb(ALLOWED_PERMISSIONS.has(permission)));
+  s.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+  // "System audio" source: Windows loopback of everything playing (the video track is discarded).
+  s.setDisplayMediaRequestHandler((_req, cb) => {
+    void desktopCapturer
+      .getSources({ types: ['screen'] })
+      .then((sources) => {
+        const screen = sources[0];
+        if (screen) cb({ video: screen, audio: 'loopback' });
+        else cb({});
+      })
+      .catch(() => cb({}));
+  });
+}
+
 ipcMain.handle('pulse:probe-result', async (_e, adapter: AdapterFacts) => {
   if (!PROBE) return;
   const report: ProbeReport = {
@@ -148,6 +197,7 @@ app
   .then(() => {
     mark('when-ready');
     serveRenderer(join(__dirname, '../renderer'));
+    setupCapturePermissions();
     createWindow();
     mark('window-created');
     if (PROBE)
@@ -163,6 +213,8 @@ app
     console.error(e);
     app.exit(1);
   });
+
+app.on('will-quit', writeXrayReport);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

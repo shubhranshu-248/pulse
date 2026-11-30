@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./synth": "./src/synth.ts"
+    "./synth": "./src/synth.ts",
+    "./ring-buffer": "./src/live/ring-buffer.ts"
   },
   "scripts": {
     "lint": "eslint src",

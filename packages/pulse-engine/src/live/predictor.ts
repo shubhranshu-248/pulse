@@ -35,6 +35,8 @@ export class BeatPredictor {
   private tempoConf = 0;
   private support: number[] = [];
   private disagree = 0;
+  private octave = 0;
+  private candidate = 0;
   private matchedThisBeat = false;
   private readonly o: Required<PredictorOptions>;
 
@@ -63,16 +65,27 @@ export class BeatPredictor {
       return;
     }
     const p = 60 / bpm;
-    if (this.locked) {
-      this.tempoConf = confidence;
-      const ratio = Math.abs(p - this.period) / this.period;
-      // Octave relations (x2, /2) are not disagreements - keep the current grid.
-      const octave = Math.abs(p / this.period - 2) < 0.06 || Math.abs(this.period / p - 2) < 0.06;
-      if (ratio > this.o.resetRatio && !octave) this.disagree++;
-      else this.disagree = 0;
-      if (this.disagree < 2) return;
+    if (!this.locked) {
+      // First lock needs two estimates that agree (a single fluke in a riser must not lock).
+      const agrees = this.candidate > 0 && Math.abs(p - this.candidate) / this.candidate < 0.04;
+      this.candidate = p;
+      if (agrees) this.lock(p, confidence, phaseTime, now);
+      return;
     }
-    this.lock(p, confidence, phaseTime, now);
+    this.tempoConf = confidence;
+    const ratio = Math.abs(p - this.period) / this.period;
+    const octave = Math.abs(p / this.period - 2) < 0.06 || Math.abs(this.period / p - 2) < 0.06;
+    if (octave) {
+      // An octave estimate is tolerated for a while (tempo estimates flicker between octaves), but
+      // if it persists for ~3 s the current grid was the wrong octave: re-lock.
+      this.disagree = 0;
+      if (++this.octave >= 6) this.lock(p, confidence, phaseTime, now);
+      return;
+    }
+    this.octave = 0;
+    if (ratio > this.o.resetRatio) this.disagree++;
+    else this.disagree = 0;
+    if (this.disagree >= 2) this.lock(p, confidence, phaseTime, now);
   }
 
   private lock(period: number, conf: number, phaseTime: number, now: number): void {
@@ -83,6 +96,8 @@ export class BeatPredictor {
     this.index = 0;
     this.locked = true;
     this.disagree = 0;
+    this.octave = 0;
+    this.candidate = 0;
     this.support = [];
     this.matchedThisBeat = false;
   }
@@ -121,6 +136,7 @@ export class BeatPredictor {
 
   reset(): void {
     this.locked = false;
+    this.candidate = 0;
     this.next = NaN;
     this.period = 0;
     this.support = [];

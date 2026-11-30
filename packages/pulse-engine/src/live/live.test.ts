@@ -32,10 +32,10 @@ describe("live analyser (predict, don't chase)", () => {
     { tempo: [[0, 120]], pattern: 'rock' },
     { tempo: [[0, 128]], pattern: 'four' },
   ] as Omit<DrumLoopOptions, 'durationSec'>[]) {
-    it(`locks within 4.5 s and predicts beats within 10 ms: ${JSON.stringify(o.tempo)}`, () => {
+    it(`locks within 5 s and predicts beats within 10 ms: ${JSON.stringify(o.tempo)}`, () => {
       const s = drumLoop({ durationSec: 24, ...o });
       const { la, events, lockedAt } = stream(s.samples);
-      expect(lockedAt).toBeLessThan(4.5);
+      expect(lockedAt).toBeLessThan(5);
       const beats = events.filter((e) => e.type === 'beat');
       const errs = beatErrors(
         beats.map((b) => b.time),
@@ -61,6 +61,14 @@ describe("live analyser (predict, don't chase)", () => {
     const beats = events.filter((e) => e.type === 'beat').map((e) => e.time);
     expect(Math.max(...beatErrors(beats, s.beats, 20, 29))).toBeLessThan(0.01);
     expect(Math.abs(la.state.bpm - 140)).toBeLessThan(0.5);
+  });
+  it('starting in a riser, settles on 128 BPM (not 256) after the drop', () => {
+    const song = concat(
+      mix(riser(5, SR, 0.3), chordPad(Array(3).fill(triad('F', 'min')), 1.875, SR, 0.06)),
+      drumLoop({ durationSec: 20, tempo: [[0, 128]], pattern: 'four', offset: 0, gain: 0.85 }).samples,
+    );
+    const { la } = stream(song);
+    expect(Math.abs(la.state.bpm - 128)).toBeLessThan(0.5);
   });
   it('tracks the bar: downbeat events land on accented clicks', () => {
     const s = drumLoop({ durationSec: 30, tempo: [[0, 110]], pattern: 'clicks', offset: 0.9 });
@@ -110,14 +118,28 @@ describe("live analyser (predict, don't chase)", () => {
 });
 
 describe('BeatPredictor', () => {
-  it('ignores octave-related tempo estimates once locked', () => {
+  it('locks only after two agreeing estimates', () => {
     const p = new BeatPredictor();
-    p.onTempo(120, 0.9, 0, 1);
-    for (let i = 0; i < 4; i++) p.onTempo(60, 0.9, 0, 2 + i);
-    expect(p.state.bpm).toBeCloseTo(120, 6);
+    p.onTempo(150, 0.9, 0, 1);
+    expect(p.state.locked).toBe(false);
+    p.onTempo(120, 0.9, 0, 1.5);
+    expect(p.state.locked).toBe(false);
+    p.onTempo(121, 0.9, 0, 2);
+    expect(p.state.locked).toBe(true);
+    expect(p.state.bpm).toBeCloseTo(121, 6);
+  });
+  it('tolerates flickering octave estimates but fixes a persistent wrong octave', () => {
+    const p = new BeatPredictor();
+    p.onTempo(256, 0.9, 0, 1);
+    p.onTempo(256, 0.9, 0, 1.5);
+    for (let i = 0; i < 5; i++) p.onTempo(128, 0.9, 0, 2 + i / 2);
+    expect(p.state.bpm).toBeCloseTo(256, 6);
+    p.onTempo(128, 0.9, 0, 5);
+    expect(p.state.bpm).toBeCloseTo(128, 6);
   });
   it('re-locks after two disagreeing estimates', () => {
     const p = new BeatPredictor();
+    p.onTempo(120, 0.9, 0, 1);
     p.onTempo(120, 0.9, 0, 1);
     p.onTempo(100, 0.9, 0.1, 2);
     expect(p.state.bpm).toBeCloseTo(120, 6);

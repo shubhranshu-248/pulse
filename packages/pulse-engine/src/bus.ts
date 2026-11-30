@@ -42,6 +42,8 @@ export interface SignalFrame {
   centroid: number;
   bands: Float32Array;
   chroma: Float32Array;
+  /** Onset envelope 0-1 (flux over its running peak) - for the X-RAY onset lane. */
+  onset?: number;
 }
 
 type Handlers = Map<FeatureEventType, Set<(e: FeatureEvent) => void>>;
