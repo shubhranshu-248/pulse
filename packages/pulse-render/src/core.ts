@@ -1,5 +1,6 @@
 /// <reference types="@webgpu/types" />
 import { blueNoise } from './bluenoise';
+import { GpuTimer } from './gpu-timer';
 import { hexToRgb } from './color';
 import { taaJitter } from './jitter';
 import { TIER_SETTINGS, type Tier, type TierSettings } from './tiers';
@@ -135,6 +136,7 @@ export class RenderCore {
   private tierName: Tier = 'ultra';
   private tier: TierSettings = TIER_SETTINGS.ultra;
   private frame = 0;
+  private timer: GpuTimer | null = null;
 
   constructor(device: GPUDevice) {
     this.device = device;
@@ -231,6 +233,16 @@ export class RenderCore {
     return true;
   }
 
+  /**
+   * Report each frame's GPU time (timestamp queries; ms) to `fn`. Returns false when the GPU has no
+   * timestamp support - callers then fall back to frame pacing.
+   */
+  onGpuTime(fn: ((gpuMs: number) => void) | null): boolean {
+    this.timer?.destroy();
+    this.timer = fn ? new GpuTimer(this.device, fn) : null;
+    return this.timer?.supported ?? false;
+  }
+
   /** Hand the current scene size + tier to a newly created scene (scene switch). */
   attach(scene: RenderableScene): void {
     if (this.scene) scene.resize(this.scene.w, this.scene.h, this.tier);
@@ -265,6 +277,7 @@ export class RenderCore {
     const enc = dev.createCommandEncoder({ label: 'pulse-frame' });
     const taa = this.tier.taa;
     const jitter: [number, number] = taa ? taaJitter(this.frame) : [0, 0];
+    this.timer?.begin(enc);
     scene.encode(
       enc,
       { view: this.scene.view, width: this.scene.w, height: this.scene.h, format: HDR_FORMAT },
@@ -366,7 +379,9 @@ export class RenderCore {
       ],
     });
     this.pass(enc, output.createView(), cp, cbg);
+    const report = this.timer?.end(enc) ?? null;
     dev.queue.submit([enc.finish()]);
+    report?.();
     return this.frame++;
   }
 
@@ -395,6 +410,7 @@ export class RenderCore {
   }
 
   destroy(): void {
+    this.timer?.destroy();
     this.destroyTargets();
     this.noise.destroy();
     this.taaUbo.destroy();

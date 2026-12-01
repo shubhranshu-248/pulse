@@ -89,12 +89,10 @@ export async function runSoak(
     cued: () => null,
     onSwitched: () => undefined,
     onStats: () => undefined,
-    onWork: (ms, t, interval) => {
-      work.push(ms);
-      if (interval > 0) {
-        pacing.push(interval);
-        renderedMs += interval;
-      }
+    onGpu: (ms) => work.push(ms),
+    onFrame: (interval, t) => {
+      pacing.push(interval);
+      renderedMs += interval;
       if (t !== last) {
         changes.push({ atSec: (performance.now() - start) / 1000, tier: t });
         last = t;
@@ -117,7 +115,10 @@ export async function runSoak(
   const w = summarise(work);
   const fixed = o.tier !== 'auto';
   const coverage = soakCoverage(renderedMs, p.max, o.seconds);
-  const pass = w.p99 <= 1000 / 60 && (!fixed || changes.length === 0) && coverage.ok;
+  // O4: GPU time per frame (timestamp queries) within 16.7 ms; without timestamps, frame pacing.
+  const gpuTimed = work.count > 0;
+  const cost = gpuTimed ? w.p99 : p.p99;
+  const pass = cost <= 1000 / 60 && (!fixed || changes.length === 0) && coverage.ok;
   return {
     kind: 'soak',
     pass,
@@ -133,7 +134,8 @@ export async function runSoak(
     renderedSec: Math.round(renderedMs) / 1000,
     coverage: coverage.fraction,
     longestGapMs: p.max,
-    workMs: w,
+    timing: gpuTimed ? 'gpu-timestamps' : 'frame-pacing (no timestamp-query)',
+    gpuMs: gpuTimed ? w : null,
     frameIntervalMs: p,
     droppedFrames: pacing.countAbove(1.5 * p.p50),
     tiers: TIERS,

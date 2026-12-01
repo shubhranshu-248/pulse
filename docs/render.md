@@ -33,3 +33,18 @@ FeatureBus --FeatureSnapshotter--> FeatureFrame --scene.update--> scene.encode -
 | `--soak=<scene>:<tier\|auto>:<seconds> --out=<dir> [--xray-file=<song>]`                          | real Live loop on screen; GPU work p50/p99, pacing, tier changes                            |
 | GPU validation errors fail every harness run. Live: `1-6` cue, `Space` take, `B` blackout,        |
 | `Esc` closes the projector window.                                                                |
+
+## Timing (Card 16 review)
+
+Frame cost = GPU time from `timestamp-query` (`RenderCore.onGpuTime`, `GpuTimer`); the benchmark,
+the soak and the Live tier governor use it. GPUs without timestamps fall back to frame pacing.
+(`onSubmittedWorkDone` round trips measured queue latency - ~20 ms on the Intel UHD while frames
+arrived every 4 ms - and are no longer used for budgets.) The governor judges the p90 of a rolling
+2 s window.
+
+## Recording a window on Windows
+
+FFmpeg `gdigrab` records BLACK frames from GPU-composited windows (Electron/WebGPU). Use FFmpeg's
+Windows Graphics Capture source (`gfxcapture`, by the PULSE window handle) - window only (R8).
+The soak disables Chromium's native window occlusion + background throttling so a covered or idle
+window keeps rendering, and fails when coverage < 95 % or any gap > 1 s.

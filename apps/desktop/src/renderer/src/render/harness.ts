@@ -145,16 +145,26 @@ export async function runBenchmark(
     const stage = new Stage(device, bus, scene, 1);
     stage.configure(width, height, tier);
     const st = new FrameStats(frames);
-    const start = 18 * 60; // just before the drop: the busiest part
-    for (let k = 0; k < frames + 10; k++) {
+    const wall = new FrameStats(frames);
+    const warm = 30; // shader compile + first allocations (Card 16: a first-run 17 ms p99 at Ultra was warm-up)
+    let measuring = false;
+    const gpuTimed = stage.core.onGpuTime((ms) => {
+      if (measuring) st.push(ms);
+    });
+    const start = 18 * 60 - warm; // the busiest part, just before the drop
+    for (let k = 0; k < frames + warm; k++) {
       const t = (start + k) / 60;
       bus.advanceTo(t);
+      measuring = k >= warm;
       const t0 = performance.now();
       stage.render(t, out);
       await device.queue.onSubmittedWorkDone();
-      if (k >= 10) st.push(performance.now() - t0);
+      if (k >= warm) wall.push(performance.now() - t0);
     }
-    results.push({ tier, p99Ms: st.percentile(99), p50Ms: st.percentile(50) });
+    await new Promise((r) => setTimeout(r, 50)); // let the last timestamp read-backs land
+    stage.core.onGpuTime(null);
+    const used = gpuTimed && st.count > frames / 2 ? st : wall; // no timestamp-query: wall time per frame
+    results.push({ tier, p99Ms: used.percentile(99), p50Ms: used.percentile(50) });
     stage.destroy();
   }
   out.destroy();

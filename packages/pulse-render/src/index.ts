@@ -9,3 +9,4 @@ export * from './color';
 export * from './flash';
 export * from './frame-stats';
 export * from './core';
+export * from './gpu-timer';

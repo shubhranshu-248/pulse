@@ -31,8 +31,10 @@ export interface RunnerHooks {
     particles: number;
     dropped: number;
   }): void;
-  /** Every frame's GPU work time and the frame interval (soak test). */
-  onWork?(ms: number, tier: Tier, intervalMs: number): void;
+  /** Every displayed frame: interval since the previous one and the current tier (soak test). */
+  onFrame?(intervalMs: number, tier: Tier): void;
+  /** GPU time of a frame from timestamp queries, when the GPU supports them (soak test). */
+  onGpu?(gpuMs: number): void;
 }
 
 let gpu: Promise<{ device: GPUDevice; info: GpuInfo }> | null = null;
@@ -57,6 +59,7 @@ export class LiveRunner {
   private readonly work = new FrameStats(600);
   private readonly intervals = new FrameStats(600);
   private lastRaf = 0;
+  private gpuTimed = false;
   private dropped = 0;
   private lastBar = 0;
   private statsAt = 0;
@@ -78,6 +81,12 @@ export class LiveRunner {
     this.ctx = ctx;
     this.stage = new Stage(device, this.bus, this.hooks.scene(), 1);
     this.governor = new TierGovernor(tier);
+    // GPU cost per frame from timestamp queries drives the governor; without them, frame pacing does.
+    this.gpuTimed = this.stage.core.onGpuTime((ms) => {
+      this.work.push(ms);
+      this.hooks.onGpu?.(ms);
+      if (this.governor?.frame(ms, performance.now())) this.resize();
+    });
     this.resize();
     const loop = (now: number): void => {
       if (this.stopped) return;
@@ -144,14 +153,11 @@ export class LiveRunner {
       s.setScene(cued);
       this.hooks.onSwitched(cued);
     } else if (want !== s.sceneId) s.setScene(want);
-    const t0 = performance.now();
     const frame = s.render(this.hooks.time(), ctx.getCurrentTexture());
-    void s.core.device.queue.onSubmittedWorkDone().then(() => {
-      const ms = performance.now() - t0;
-      this.work.push(ms);
-      this.hooks.onWork?.(ms, g.current, interval);
-      if (g.frame(ms, performance.now())) this.resize();
-    });
+    if (interval > 0) {
+      this.hooks.onFrame?.(interval, g.current);
+      if (!this.gpuTimed && g.frame(interval, now)) this.resize();
+    }
     this.channel.postMessage({
       frame,
       controls: s.controls,

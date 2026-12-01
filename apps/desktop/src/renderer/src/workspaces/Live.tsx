@@ -280,7 +280,7 @@ function Projector({ session }: { session: XraySession | null }) {
           ) : (
             <>
               <span>
-                {s.fps.toFixed(1)} fps · p99 {s.workP99.toFixed(1)} ms
+                {s.fps.toFixed(1)} fps · GPU p99 {s.workP99.toFixed(1)} ms
               </span>
               <span>Tier {s.tier ?? '-'}</span>
               {s.particles > 0 && (

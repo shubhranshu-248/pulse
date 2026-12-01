@@ -50,9 +50,9 @@ export function HarnessView() {
           );
           const name = `soak-${scene.toLowerCase()}-${String(soakTier)}-${args.seconds}s.json`;
           await api.harnessWrite(name, JSON.stringify(r, null, 1));
-          const w = r['workMs'] as { p50: number; p99: number };
+          const w = (r['gpuMs'] ?? r['frameIntervalMs']) as { p50: number; p99: number };
           await api.harnessDone(
-            `soak ${scene} ${String(soakTier)} final=${String(r['finalTier'])} work p50=${w.p50.toFixed(2)}ms p99=${w.p99.toFixed(2)}ms dropped=${String(r['droppedFrames'])} changes=${(r['tierChanges'] as unknown[]).length} gpu="${String(r['gpu'])}"`,
+            `soak ${scene} ${String(soakTier)} final=${String(r['finalTier'])} ${String(r['timing'])} p50=${w.p50.toFixed(2)}ms p99=${w.p99.toFixed(2)}ms dropped=${String(r['droppedFrames'])} changes=${(r['tierChanges'] as unknown[]).length} gpu="${String(r['gpu'])}"`,
             Boolean(r['pass']),
           );
           return;

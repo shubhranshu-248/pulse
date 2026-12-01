@@ -29,7 +29,7 @@ export class FrameStats {
       p50: this.percentile(50),
       p95: this.percentile(95),
       p99: this.percentile(99),
-      max: this.times.length ? Math.max(...this.times) : 0,
+      max: this.percentile(100), // no Math.max(...spread): overflows past ~120k samples (Card 16)
       fps: this.fps,
     };
   }
