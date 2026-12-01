@@ -224,6 +224,11 @@ ipcMain.handle('pulse:displays', () =>
 );
 
 ipcMain.handle('pulse:open-output', (_e, displayId: number) => {
+  openOutput(displayId);
+  return true;
+});
+
+function openOutput(displayId: number): BrowserWindow {
   const d = screen.getAllDisplays().find((x) => x.id === displayId) ?? screen.getPrimaryDisplay();
   outputWin?.close();
   const win = new BrowserWindow({
@@ -251,8 +256,60 @@ ipcMain.handle('pulse:open-output', (_e, displayId: number) => {
   });
   void win.loadURL(rendererUrl({ platform: process.platform, output: '1' }));
   outputWin = win;
-  return true;
-});
+  return win;
+}
+
+/**
+ * --output-test (Card 19, stage mode): open the projector output on the primary display through the
+ * same path as the Live button, check it is fullscreen over the display, press Esc inside it
+ * (a real keyDown input event) and check it closes. Window-only captures go to --out.
+ */
+async function outputTest(main: BrowserWindow, out: string): Promise<void> {
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  mkdirSync(out, { recursive: true });
+  const snap = async (w: BrowserWindow, name: string): Promise<void> =>
+    writeFileSync(join(out, name), (await w.webContents.capturePage()).toPNG());
+  await wait(4000);
+  await snap(main, 'output-test-1-before.png');
+  const d = screen.getPrimaryDisplay();
+  const w = openOutput(d.id);
+  const closed = new Promise<number>((r) => {
+    w.once('closed', () => r(Date.now()));
+  });
+  await new Promise<void>((r) => w.webContents.once('did-finish-load', () => r()));
+  await wait(3000);
+  const b = w.getBounds();
+  const fullscreen = w.isFullScreen();
+  const covers =
+    b.x === d.bounds.x && b.y === d.bounds.y && b.width === d.bounds.width && b.height === d.bounds.height;
+  await snap(w, 'output-test-2-open.png');
+  w.focus();
+  w.webContents.focus();
+  const sent = Date.now();
+  w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  const at = await Promise.race([closed, wait(3000).then(() => -1)]);
+  const escMs = at < 0 ? -1 : at - sent;
+  await wait(1000);
+  await snap(main, 'output-test-3-after.png');
+  const pass = fullscreen && covers && escMs >= 0;
+  const result = {
+    pass,
+    display: { id: d.id, bounds: d.bounds, scaleFactor: d.scaleFactor },
+    window: b,
+    fullscreen,
+    covers,
+    escClosed: escMs >= 0,
+    escMs,
+  };
+  writeFileSync(join(out, 'output-test.json'), JSON.stringify(result, null, 1));
+  process.stdout.write(
+    `PULSE_HARNESS ${pass ? 'PASS' : 'FAIL'} output-test fullscreen=${fullscreen} covers=${covers} ` +
+      `window=${b.width}x${b.height}@${b.x},${b.y} display=${d.bounds.width}x${d.bounds.height} ` +
+      `esc=${escMs >= 0 ? `closed(${escMs}ms)` : 'not-closed'}\n`,
+  );
+  app.exit(pass ? 0 : 4);
+}
 
 ipcMain.handle('pulse:close-output', () => {
   outputWin?.close();
@@ -331,8 +388,14 @@ app
     mark('when-ready');
     serveRenderer(join(__dirname, '../renderer'));
     setupCapturePermissions();
-    createWindow();
+    const main = createWindow();
     mark('window-created');
+    const outputTestOut = flag('output-test');
+    if (outputTestOut !== undefined)
+      main.once(
+        'ready-to-show',
+        () => void outputTest(main, outputTestOut || join(process.cwd(), 'pulse-output-test')),
+      );
     if (PROBE)
       setTimeout(() => {
         process.stdout.write('PULSE_PROBE FAIL - timed out after 30 s\n');
