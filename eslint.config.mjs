@@ -19,8 +19,15 @@ export default tseslint.config(
   },
   {
     // DSP hot loops index typed arrays whose bounds the loop guarantees; with noUncheckedIndexedAccess
-    // that needs `x[i]!`. Allowed here only (engine, golden tools, tests), not in app/UI code.
-    files: ['packages/pulse-engine/src/**/*.ts', 'tools/golden/**/*.ts', '**/*.test.ts'],
+    // that needs `x[i]!`. Allowed here only (engine, render, scenes, tools, tests), not in app/UI code.
+    files: [
+      'packages/pulse-engine/src/**/*.ts',
+      'packages/pulse-render/src/**/*.ts',
+      'packages/pulse-scenes/src/**/*.ts',
+      'apps/desktop/src/renderer/src/render/**/*.ts',
+      'tools/**/*.ts',
+      '**/*.test.ts',
+    ],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {

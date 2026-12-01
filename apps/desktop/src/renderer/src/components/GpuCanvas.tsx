@@ -1,3 +1,4 @@
+import { GPU_PREFERENCE } from '../store';
 import { useEffect, useRef } from 'react';
 import { APP_DEFAULT_ACCENT } from '@pulse/ui';
 import { hslToRgb } from '../lib/color';
@@ -39,7 +40,7 @@ export function GpuCanvas() {
     let stopped = false;
     let device: GPUDevice | null = null;
     void (async () => {
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: GPU_PREFERENCE });
       if (!adapter || stopped) return;
       device = await adapter.requestDevice();
       const ctx = canvas.getContext('webgpu');

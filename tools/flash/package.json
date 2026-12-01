@@ -1,0 +1,22 @@
+{
+  "name": "@pulse/tools-flash",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Photosensitivity check (R12, WCAG 2.3.1) for rendered frames: re-checks scene-test / render reports.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "check-report": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@pulse/render": "workspace:*"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@webgpu/types": "^0.1.74"
+  }
+}

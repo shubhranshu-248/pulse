@@ -19,7 +19,8 @@
     "format:check": "prettier --check .",
     "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs",
     "golden:build": "pnpm --filter @pulse/tools-golden build-set",
-    "golden:check": "pnpm --filter @pulse/tools-golden check-set"
+    "golden:check": "pnpm --filter @pulse/tools-golden check-set",
+    "flash:check": "pnpm --filter @pulse/tools-flash check-report"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

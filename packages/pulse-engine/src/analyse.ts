@@ -115,8 +115,12 @@ export function analyseSong(input: AnalyseInput, opts: AnalyseOptions = {}): Son
 
   progress(0.9, 'drops');
   const drive = dropDrive(frames, energy, fps);
+  // Every beat is a candidate (not only downbeats: right after a breakdown the bar phase can be off,
+  // and a drop reported a bar late would put the big visual moment a second after the music).
   const candidates =
-    downbeats.length > 4 ? downbeats : Array.from({ length: Math.floor(durationSec) }, (_, i) => i);
+    beats.times.length > 16
+      ? beats.times
+      : Array.from({ length: Math.floor(durationSec * 4) }, (_, i) => i / 4);
   const drops = findDrops(drive, { fps, candidates });
 
   progress(1, 'done');

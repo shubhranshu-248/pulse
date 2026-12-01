@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adapterLabel, judgeProbe } from '../../../shared/probe';
 import { getSession } from '../audio/session-store';
-import type { SourceKind, XraySession } from '../audio/xray-session';
+import type { XraySession } from '../audio/xray-session';
+import { SourcePicker } from '../components/SourcePicker';
 import { Icon, type IconName } from '../components/Icon';
 import { GpuCanvas } from '../components/GpuCanvas';
 import { XrayPanel, useSessionTick } from '../components/Xray';
 import { useApp } from '../store';
+import { LiveRunner } from '../render/live-runner';
+import { useLive } from '../render/live-store';
 
 const mb = (b: number): string =>
   b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.round(b / (1 << 20))} MB`;
@@ -130,54 +133,11 @@ const NAV: { name: string; icon: IconName; phase?: string }[] = [
   { name: 'X-RAY', icon: 'eye' },
   { name: 'Modulation matrix', icon: 'sliders', phase: 'P6' },
   { name: 'Presets', icon: 'layers', phase: 'P6' },
-  { name: 'Benchmarks', icon: 'gauge', phase: 'P3' },
-  { name: 'Calibration', icon: 'target', phase: 'P3' },
+  { name: 'Benchmarks', icon: 'gauge', phase: 'below' },
+  { name: 'Calibration', icon: 'target', phase: 'Live' },
 ];
 
-function SourceButton(p: {
-  kind: SourceKind;
-  label: string;
-  icon: IconName;
-  active: SourceKind | null;
-  busy: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className={`source-btn ${p.active === p.kind ? 'on' : ''}`}
-      disabled={p.disabled}
-      onClick={p.onClick}
-    >
-      <Icon name={p.icon} />
-      {p.busy === p.kind ? 'Starting…' : p.label}
-    </button>
-  );
-}
-
 function Sidebar({ session, error }: { session: XraySession | null; error: string }) {
-  useSessionTick(session, 2);
-  const file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState('');
-  const [problem, setProblem] = useState('');
-  const run = async (what: string, fn: () => Promise<void>): Promise<void> => {
-    setBusy(what);
-    setProblem('');
-    try {
-      await fn();
-    } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy('');
-    }
-  };
-  const pick = async (f: File): Promise<void> => {
-    if (!session) return;
-    await run('file', async () => session.playFile(f.name, await f.arrayBuffer()));
-  };
-  const s = session?.stats;
-  const a = s?.source === 'file' ? session?.analysis : null;
-  const btn = { active: s?.source ?? null, busy, disabled: !session || busy !== '' };
   return (
     <aside className="card engine-nav">
       <nav>
@@ -190,66 +150,59 @@ function Sidebar({ session, error }: { session: XraySession | null; error: strin
         ))}
       </nav>
       <div className="nav-section">SOURCE</div>
-      <input
-        ref={file}
-        type="file"
-        accept="audio/*,.wav,.flac,.mp3,.aac,.m4a,.ogg"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void pick(f);
-          e.target.value = '';
-        }}
-      />
-      <div className="sources">
-        <SourceButton
-          {...btn}
-          kind="file"
-          label="Open song…"
-          icon="file"
-          onClick={() => file.current?.click()}
-        />
-        <SourceButton
-          {...btn}
-          kind="mic"
-          label="Microphone"
-          icon="mic"
-          onClick={() => void run('mic', async () => session?.useMic())}
-        />
-        <SourceButton
-          {...btn}
-          kind="tab"
-          label="System audio"
-          icon="monitor"
-          onClick={() => void run('tab', async () => session?.useTabAudio())}
-        />
-        {s?.source && (
-          <button className="source-btn" onClick={() => session?.stopSource()}>
-            <Icon name="stop" />
-            Stop
-          </button>
-        )}
-      </div>
-      <div className="now-source">
-        {s?.source ? (
-          <>
-            <div className="now-name">{s.sourceName}</div>
-            <div className="muted small">
-              {a
-                ? `${a.bpm.toFixed(0)} BPM · ${a.key} ${a.mode} · ${Math.floor(a.durationSec / 60)}:${String(Math.round(a.durationSec % 60)).padStart(2, '0')}`
-                : s.source === 'file'
-                  ? 'analysing…'
-                  : 'live input'}
-            </div>
-          </>
-        ) : (
-          <div className="muted small">
-            Royalty-free or your own music only for anything that leaves this PC (R4).
-          </div>
-        )}
-      </div>
-      {(problem || error) && <p className="problems">{problem || error}</p>}
+      <SourcePicker session={session} error={error} />
     </aside>
+  );
+}
+
+/** GPU benchmark per quality tier (8.4): the Live tier pick, rerunnable here. */
+function Benchmarks() {
+  const { bench, benchmarking, setBench } = useLive();
+  const run = async (): Promise<void> => {
+    setBench(bench, true);
+    try {
+      const b = await LiveRunner.benchmark('DRIFT', 1920, 1080);
+      setBench({ ...b, size: '1920x1080' }, false);
+    } catch {
+      setBench(bench, false);
+    }
+  };
+  const worst = Math.max(20, ...(bench?.results.map((r) => r.p99Ms) ?? [0]));
+  return (
+    <div className="card bench">
+      <div className="card-head">
+        <h3>Benchmarks</h3>
+        <span className="grow" />
+        <span className="muted small">{bench ? `${bench.gpu} · DRIFT ${bench.size}` : 'not run yet'}</span>
+      </div>
+      <div className="pad">
+        {bench?.results.map((r) => (
+          <div key={r.tier} className="bench-row">
+            <span className="bench-name">
+              {r.tier}
+              {bench.pick === r.tier && <span className="tag ok">selected</span>}
+            </span>
+            <span className="grow" />
+            <span className="muted small">
+              p50 {r.p50Ms.toFixed(1)} · p99 {r.p99Ms.toFixed(1)} ms
+            </span>
+            <div className="bench-bar">
+              <span
+                style={{ width: `${Math.min(100, (r.p99Ms / worst) * 100)}%` }}
+                className={r.p99Ms <= 1000 / 60 ? '' : 'over'}
+              />
+            </div>
+          </div>
+        ))}
+        <p className="muted small">
+          Budget 16.7 ms (60 fps). Live drops one tier after 2 s over budget - never a stutter.
+        </p>
+        <button className="source-btn" disabled={benchmarking} onClick={() => void run()}>
+          <Icon name="gauge" />
+          {benchmarking ? 'Benchmarking…' : 'Run benchmark'}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -260,18 +213,8 @@ export function Engine() {
   useEffect(() => {
     let alive = true;
     getSession()
-      .then(async (s) => {
-        if (!alive) return;
-        setSession(s);
-        // --xray-file=<song> [--xray-seek=<s>] [--mute]: load a song on start (Card 13 captures).
-        if ('pulse' in window && !s.stats.source) {
-          const args = await window.pulse.xrayArgs();
-          if (args.file)
-            await s.playFile(args.file.name, args.file.bytes.buffer as ArrayBuffer, {
-              offsetSec: args.seek,
-              mute: args.mute,
-            });
-        }
+      .then((s) => {
+        if (alive) setSession(s);
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -307,8 +250,9 @@ export function Engine() {
       <Sidebar session={session} error={error} />
       <div className="engine-main">
         <XrayPanel session={session} />
-        <div className="engine-row">
+        <div className="engine-row three">
           <Listening session={session} />
+          <Benchmarks />
           <Diagnostics />
         </div>
       </div>
