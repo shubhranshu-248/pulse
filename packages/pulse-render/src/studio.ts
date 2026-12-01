@@ -3,7 +3,7 @@ import { blueNoise } from './bluenoise';
 import { subframeTimes } from './clock';
 import { DEFAULT_POST, type PostParams, type RenderCore, type RenderableScene } from './core';
 import { taaJitter } from './jitter';
-import { FULLSCREEN } from './wgsl/common';
+import { FULLSCREEN, GRAIN_WGSL } from './wgsl/common';
 
 /**
  * Studio frame output (8.3, P3 "quality fixed, time varies"). Each frame n is the average of
@@ -25,20 +25,15 @@ ${FULLSCREEN}
 
 const PACK_WGSL = /* wgsl */ `
 ${FULLSCREEN}
+${GRAIN_WGSL}
 struct U { grain: f32, frame: f32, noiseSize: f32, levels: f32 };
 @group(0) @binding(0) var acc: texture_2d<f32>;
 @group(0) @binding(1) var noise: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> u: U;
-fn hash(p: vec2f) -> f32 {
-  var q = fract(p * vec2f(443.897, 441.423));
-  q += dot(q, q.yx + 19.19);
-  return fract((q.x + q.y) * q.x);
-}
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   var o = textureLoad(acc, vec2i(in.pos.xy), 0).rgb;
   // Film grain once per frame (not per sub-frame, which would average it away) - same as Live.
-  let g = hash(in.pos.xy + vec2f(u.frame * 17.0, u.frame * 29.0)) - 0.5;
-  o += g * u.grain * (0.4 + 0.6 * dot(o, vec3f(0.3333)));
+  o = filmGrain(in.pos.xy, u.frame, o, u.grain);
   // Blue-noise dither to 10 bits (golden-ratio offset per frame, deterministic).
   let n = textureLoad(noise, vec2i(in.pos.xy) % vec2i(i32(u.noiseSize)), 0).r;
   let nt = fract(n + u.frame * 0.618034);

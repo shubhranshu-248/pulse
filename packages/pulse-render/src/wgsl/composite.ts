@@ -1,4 +1,4 @@
-import { FULLSCREEN } from './common';
+import { FULLSCREEN, GRAIN_WGSL } from './common';
 
 /**
  * Final composite (CLAUDE.md 7.5): exposure, bloom blend, faint chromatic aberration, AgX, the
@@ -7,6 +7,7 @@ import { FULLSCREEN } from './common';
  */
 export const COMPOSITE_WGSL = /* wgsl */ `
 ${FULLSCREEN}
+${GRAIN_WGSL}
 struct U {
   exposure: f32, bloom: f32, ca: f32, vignette: f32,
   grain: f32, dither: f32, fade: f32, frame: f32,
@@ -46,11 +47,6 @@ fn srgb(x: vec3f) -> vec3f {
 fn linear(x: vec3f) -> vec3f {
   return select(pow((x + 0.055) / 1.055, vec3f(2.4)), x / 12.92, x <= vec3f(0.04045));
 }
-fn hash(p: vec2f) -> f32 {
-  var q = fract(p * vec2f(443.897, 441.423));
-  q += dot(q, q.yx + 19.19);
-  return fract((q.x + q.y) * q.x);
-}
 
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let uv = in.uv;
@@ -73,9 +69,8 @@ fn hash(p: vec2f) -> f32 {
   // Outro fade towards the base.
   disp = mix(disp, base, u.fade);
   var o = srgb(disp);
-  // Film grain (luma-weighted, seeded by frame - deterministic) + blue-noise dither.
-  let g = hash(in.pos.xy + vec2f(u.frame * 17.0, u.frame * 29.0)) - 0.5;
-  o += g * u.grain * (0.4 + 0.6 * dot(o, vec3f(0.3333)));
+  // Film grain (fine + coarse, shadow floor - GRAIN_WGSL) + blue-noise dither.
+  o = filmGrain(in.pos.xy, u.frame, o, u.grain);
   let n = textureLoad(noise, vec2i(in.pos.xy) % vec2i(i32(u.noiseSize)), 0).r;
   let nt = fract(n + u.frame * 0.618034);
   o += (nt - 0.5) * u.dither;
