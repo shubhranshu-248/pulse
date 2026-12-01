@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureFrame } from './features';
-import { BarTrain, TRAIN_FALLBACK_RATE, TRAIN_MAX_RATE, frameLoudness, trainRate } from './train';
+import { BarTrain, TRAIN_FALLBACK_RATE, TRAIN_MAX_RATE, frameBody, frameHit, trainRate } from './train';
 
 const frame = (t: number, o: Partial<FeatureFrame> = {}): FeatureFrame => ({
   t,
@@ -45,12 +45,39 @@ describe('COLUMNS bar train (ADR-012)', () => {
     expect(trainRate({ bpm: 0, confident: true })).toBe(TRAIN_FALLBACK_RATE);
   });
 
-  it('loudness is 0-1 and rises with energy, spectrum and kicks', () => {
-    const quiet = frameLoudness(frame(0, { energy: 0.1 }));
-    const loud = frameLoudness(frame(0, { energy: 0.9, bands: new Float32Array(64).fill(0.8), kick: 1 }));
-    expect(quiet).toBeGreaterThanOrEqual(0);
-    expect(loud).toBeLessThanOrEqual(1);
-    expect(loud).toBeGreaterThan(quiet);
+  it('body is 0-1 from energy + spectrum; hits come from drums only when the beat is confident', () => {
+    expect(frameBody(frame(0, { energy: 0 }))).toBe(0);
+    expect(frameBody(frame(0, { energy: 1, bands: new Float32Array(64).fill(1) }))).toBe(1);
+    expect(frameHit(frame(0, { kick: 1 }))).toBe(1);
+    expect(frameHit(frame(0, { snare: 1 }))).toBeCloseTo(0.7, 6);
+    expect(frameHit(frame(0, { kick: 1, confident: false }))).toBe(0);
+  });
+
+  it('a skyline, not a wall: in a steady loud loop the kick slots stand clearly taller', () => {
+    // 120 BPM, kick on every beat (= every 2nd slot), constant loud body.
+    const tr = new BarTrain(64);
+    const fps = 60;
+    let lastKick = -Infinity;
+    for (let n = 0; n < 30 * fps; n++) {
+      const t = n / fps;
+      if (Math.floor(t * 2) !== Math.floor((t - 1 / fps) * 2)) lastKick = t;
+      const kick = Math.exp(-(t - lastKick) / 0.12);
+      tr.step(frame(t, { energy: 0.8, bands: new Float32Array(64).fill(0.7), kick }), 1 / fps);
+    }
+    const lv = Array.from(tr.levels)
+      .slice(10, 60)
+      .sort((a, b) => a - b);
+    const low = lv[Math.floor(lv.length * 0.25)]!;
+    const high = lv[Math.floor(lv.length * 0.9)]!;
+    expect(high - low).toBeGreaterThan(0.25);
+    expect(low).toBeLessThan(0.75); // the bars between kicks do not sit at the top
+  });
+
+  it('slots the train has not reached yet stay empty (-1, drawn as nothing)', () => {
+    const tr = run(2, 60, 99); // 2 s at 4 slots/s = 8 slots filled
+    const lv = Array.from(tr.levels);
+    expect(lv.slice(0, 50).every((v) => v === -1)).toBe(true);
+    expect(lv.slice(57).every((v) => v >= 0)).toBe(true);
   });
 
   it('a hit enters at the right edge and travels left at the slot rate', () => {

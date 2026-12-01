@@ -7,28 +7,33 @@ import type { FeatureFrame } from './features';
  *
  * - One slot = one eighth note when the beat is confident (bars line up with the music), else a
  *   calm fixed rate. The rate is smoothed and the position integrated, so the speed never jumps.
- * - A slot's height is the loudest moment inside it (a kick is never missed), with a 30 ms attack
- *   on the entering bar so it grows instead of popping. Finished slots are frozen.
+ * - A slot's height is the loudest moment inside it (a kick is never missed): the sustained body,
+ *   mapped inside the song's own range, plus the drum hits on top - kicks and snares stand tall,
+ *   the bars between them sit lower. 30 ms attack on the entering bar; finished slots freeze.
  * - Deterministic: the state depends only on the frames fed in order (Studio = Live = same code).
  */
 export const TRAIN_FALLBACK_RATE = 3; // slots per second when the tempo is unsure
 export const TRAIN_MIN_RATE = 2;
 export const TRAIN_MAX_RATE = 6;
 const RATE_TAU = 2; // s: tempo changes ease the speed over a couple of seconds
-const RANGE = 0.42; // display range below the following peak (same feel as the old spectrum)
+const MIN_RANGE = 0.12; // never stretch near-silence into full-height bars
 
 export function trainRate(f: Pick<FeatureFrame, 'bpm' | 'confident'>): number {
   if (!f.confident || !(f.bpm > 0)) return TRAIN_FALLBACK_RATE;
   return Math.min(TRAIN_MAX_RATE, Math.max(TRAIN_MIN_RATE, (2 * f.bpm) / 60));
 }
 
-/** Loudness of one frame, 0-1: overall energy + the spectrum level + a little kick punch. */
-export function frameLoudness(f: Pick<FeatureFrame, 'energy' | 'bands' | 'kick' | 'confident'>): number {
+/** Body of one frame, 0-1: overall energy + the spectrum level (the sustained part). */
+export function frameBody(f: Pick<FeatureFrame, 'energy' | 'bands'>): number {
   let sum = 0;
   for (const v of f.bands) sum += v;
   const mean = f.bands.length > 0 ? sum / f.bands.length : 0;
-  const punch = f.confident ? 0.2 * f.kick : 0;
-  return Math.min(1, 0.5 * f.energy + 0.5 * mean + punch);
+  return Math.min(1, Math.max(0, 0.5 * f.energy + 0.5 * mean));
+}
+
+/** Hit of one frame, 0-1: drums when the beat is confident, plain onsets otherwise. */
+export function frameHit(f: Pick<FeatureFrame, 'kick' | 'snare' | 'hat' | 'onset' | 'confident'>): number {
+  return f.confident ? Math.max(f.kick, 0.7 * f.snare, 0.35 * f.hat) : 0.5 * f.onset;
 }
 
 export class BarTrain {
@@ -38,11 +43,13 @@ export class BarTrain {
   private rate = TRAIN_FALLBACK_RATE;
   private slotMax = 0;
   private cur = 0;
-  private peak = 0.6;
+  private lo = 0;
+  private hi = 0.5;
   private started = false;
 
   constructor(readonly bars: number) {
-    this.levels = new Float32Array(bars + 1);
+    // -1 = no bar yet (the train is still arriving from the right): drawn as nothing.
+    this.levels = new Float32Array(bars + 1).fill(-1);
   }
 
   /** 0-1: how far the row has glided into the current slot (sub-pixel smooth scroll). */
@@ -52,7 +59,7 @@ export class BarTrain {
 
   /** Advance by one frame. dt is clamped by the caller (seek / first frame). */
   step(f: FeatureFrame, dt: number): void {
-    const raw = frameLoudness(f);
+    const body = frameBody(f);
     const target = trainRate(f);
     if (!this.started) {
       this.rate = target;
@@ -60,10 +67,19 @@ export class BarTrain {
     } else {
       this.rate += (target - this.rate) * (1 - Math.exp(-dt / RATE_TAU));
     }
-    // Peak follows fast up, slowly down: quiet songs still fill the stage, loud ones don't clip.
-    this.peak += (raw - this.peak) * (raw > this.peak ? 1 - Math.exp(-dt / 0.3) : 1 - Math.exp(-dt / 6));
-    const x = Math.max(0, (raw - (this.peak - RANGE)) / RANGE);
-    const shown = Math.min(1, (1 - Math.exp(-1.6 * x ** 1.2)) / (1 - Math.exp(-1.6 * 1.25)));
+    // The song's own range: ceiling follows loud parts fast and lets go slowly, floor the reverse.
+    // Bodies are mapped inside it with a curve, so sustained parts sit low-to-mid and the drums
+    // stand out - a skyline, not a wall (Card 19 look note).
+    const fast = 1 - Math.exp(-dt / 0.4);
+    this.hi += (body - this.hi) * (body > this.hi ? fast : 1 - Math.exp(-dt / 8));
+    // The floor rises very slowly, so a long loud chorus keeps its height instead of sinking.
+    this.lo += (body - this.lo) * (body < this.lo ? fast : 1 - Math.exp(-dt / 30));
+    const range = Math.max(MIN_RANGE, this.hi - this.lo);
+    const bodyN = Math.min(1, Math.max(0, (body - this.lo) / range));
+    const hit = frameHit(f);
+    const shown = f.confident
+      ? Math.min(1, 0.06 + 0.52 * bodyN ** 1.6 + 0.42 * hit)
+      : Math.min(1, 0.06 + 0.78 * bodyN ** 1.6 + 0.16 * hit);
 
     const before = Math.floor(this.pos);
     this.pos += this.rate * dt;

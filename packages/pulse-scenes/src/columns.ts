@@ -59,6 +59,15 @@ fn camera(p: vec2f) -> vec2f {
   }
   let b = ii % ${SLOTS}u;
   let mirror = ii >= ${SLOTS}u;
+  if (heights[b] <= 0.0) {
+    // No bar in this slot yet (the train is still arriving): a degenerate quad, nothing drawn.
+    o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
+    o.local = vec2f(0.0);
+    o.bar = vec2f(0.0);
+    o.kind = 0u;
+    o.fade = 0.0;
+    return o;
+  }
   let h = max(heights[b], 1.0);
   // Train: slot b sits at b + 0.5 - scroll gaps; the newest (b = BARS) glides in from the right edge.
   let xc = u.x0 + (f32(b) + 0.5 - u.scroll) * u.gap;
@@ -105,7 +114,7 @@ fn camera(p: vec2f) -> vec2f {
   let v = clamp(y / max(h, 1.0), 0.0, 1.0);
   let hn = clamp(h / u.maxH, 0.0, 1.0);
   let glow = u.accent.a;
-  let body = TEXT * mix(0.06, 0.62, smoothstep(0.0, 0.7, v));
+  let body = TEXT * mix(0.05, 0.5, smoothstep(0.0, 0.7, v));
   let tip = acc * (2.0 + 4.0 * glow) * (0.5 + 0.9 * hn) * (1.0 + 1.2 * u.drop);
   var c = mix(body, tip, smoothstep(0.62, 0.98, v));
   if (mirror) { c *= u.reflect * exp(-depth / (0.22 * u.maxH)); }
@@ -202,7 +211,10 @@ export class ColumnsScene implements Scene {
     const dt = Math.min(0.1, f.dt || 1 / 60);
     this.train.step(f, dt);
     const scale = L.maxH * (0.42 + 0.58 * p.intensity) * (1 + 0.08 * f.drop);
-    for (let b = 0; b < SLOTS; b++) this.heights[b] = Math.max(this.h * 0.004, this.train.levels[b]! * scale);
+    for (let b = 0; b < SLOTS; b++) {
+      const lv = this.train.levels[b]!;
+      this.heights[b] = lv < 0 ? 0 : Math.max(this.h * 0.004, lv * scale);
+    }
     const t = f.t;
     // Slow camera drift (P5): a few pixels over tens of seconds, never shake.
     const cam = [Math.sin(t * 0.071) * this.w * 0.004, Math.sin(t * 0.053 + 1.3) * this.h * 0.003];
@@ -228,13 +240,14 @@ export class ColumnsScene implements Scene {
       cam[0]!,
       cam[1]!,
       0.3,
-      0.004 + 0.004 * f.energy + 0.02 * f.drop,
+      0.003 + 0.003 * f.energy + 0.003 * f.drop,
       this.train.scroll,
     ]);
   }
 
   post(f: FeatureFrame): Partial<PostParams> {
-    return { bloom: 0.1 + 0.1 * f.drop, exposure: 1 + 0.15 * f.drop };
+    // The drop lifts the bars, not the whole dark field: a wide shallow glow bands after encoding (Card 19).
+    return { bloom: 0.1 + 0.04 * f.drop, exposure: 1 + 0.1 * f.drop };
   }
 
   encode(enc: GPUCommandEncoder, target: RenderTarget, jitter: readonly [number, number]): void {
