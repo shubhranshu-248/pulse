@@ -1,3 +1,4 @@
+import { GPU_PREFERENCE } from '../store';
 import type { AdapterFacts } from '../../../shared/probe';
 
 /** `isFallbackAdapter` moved from GPUAdapter to GPUAdapterInfo in newer specs; read whichever exists. */
@@ -32,7 +33,7 @@ export async function gatherAdapterFacts(): Promise<AdapterFacts> {
   };
   if (!('gpu' in navigator)) return { ...empty, error: 'navigator.gpu is missing' };
   try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: GPU_PREFERENCE });
     if (!adapter) return { ...empty, error: 'requestAdapter returned null' };
     let deviceOk = false;
     try {

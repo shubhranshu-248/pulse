@@ -11,6 +11,9 @@ export const PLATFORM = params.get('platform') ?? 'win32';
 export const PROBE_MODE = params.get('probe') === '1';
 export const HARNESS_MODE = params.get('harness');
 export const OUTPUT_MODE = params.get('output') === '1';
+/** --gpu=low-power (integrated GPU test); otherwise the high-performance adapter. */
+export const GPU_PREFERENCE: GPUPowerPreference =
+  params.get('gpu') === 'low-power' ? 'low-power' : 'high-performance';
 const initial = params.get('workspace');
 
 interface AppState {

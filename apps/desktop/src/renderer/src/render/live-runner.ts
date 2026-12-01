@@ -1,4 +1,5 @@
 import type { FeatureBus } from '@pulse/engine';
+import { GPU_PREFERENCE } from '../store';
 import { FrameStats, TIER_SETTINGS, TierGovernor, acquireGpu, type GpuInfo, type Tier } from '@pulse/render';
 import type { FeatureFrame, SceneId } from '@pulse/scenes';
 import { runBenchmark } from './harness';
@@ -37,7 +38,7 @@ export interface RunnerHooks {
 let gpu: Promise<{ device: GPUDevice; info: GpuInfo }> | null = null;
 /** One GPU device per window, shared by every stage in it. */
 export function windowGpu(): Promise<{ device: GPUDevice; info: GpuInfo }> {
-  gpu ??= acquireGpu().catch((e: unknown) => {
+  gpu ??= acquireGpu(GPU_PREFERENCE).catch((e: unknown) => {
     gpu = null;
     throw e;
   });

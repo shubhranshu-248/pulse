@@ -1,3 +1,4 @@
+import { GPU_PREFERENCE } from '../store';
 import { useEffect, useRef, useState } from 'react';
 import { runSoak } from './soak';
 import { TIERS, acquireGpu, type Tier } from '@pulse/render';
@@ -13,7 +14,7 @@ export function HarnessView() {
       const api = window.pulse;
       const args = await api.harnessArgs();
       try {
-        const { device, info } = await acquireGpu();
+        const { device, info } = await acquireGpu(GPU_PREFERENCE);
         const gpu =
           `${info.vendor} ${info.architecture} ${info.description}${info.isFallbackAdapter ? ' (software fallback)' : ''}`.trim();
         const scene = (AVAILABLE_SCENES as readonly string[]).includes(args.scene)

@@ -69,10 +69,15 @@ export interface GpuInfo {
   timestampQuery: boolean;
 }
 
-/** Acquire the high-performance adapter and a device (hybrid laptops: the NVIDIA GPU, P1). */
-export async function acquireGpu(): Promise<{ adapter: GPUAdapter; device: GPUDevice; info: GpuInfo }> {
+/**
+ * Acquire an adapter and a device. Default: the high-performance adapter (hybrid laptops: the NVIDIA
+ * GPU, P1); 'low-power' picks the integrated GPU (the O4 adaptive-tier test).
+ */
+export async function acquireGpu(
+  powerPreference: GPUPowerPreference = 'high-performance',
+): Promise<{ adapter: GPUAdapter; device: GPUDevice; info: GpuInfo }> {
   if (!('gpu' in navigator)) throw new Error('WebGPU is not available in this window');
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference });
   if (!adapter) throw new Error('No WebGPU adapter');
   const timestampQuery = adapter.features.has('timestamp-query');
   const device = await adapter.requestDevice({

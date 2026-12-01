@@ -14,10 +14,12 @@ const mark = (name: string): void => {
 };
 mark('main-start');
 
-// Hybrid laptops (Intel UHD + RTX 4080 Laptop): ask Chromium for the high-performance GPU.
-app.commandLine.appendSwitch('force_high_performance_gpu');
-
 const args = process.argv.slice(1);
+// --gpu=low-power: test the integrated GPU (Card 16 Intel UHD soak) - no Windows settings needed.
+const LOW_POWER_GPU = args.includes('--gpu=low-power');
+// Hybrid laptops (Intel UHD + RTX 4080 Laptop): ask Chromium for the high-performance GPU.
+if (!LOW_POWER_GPU) app.commandLine.appendSwitch('force_high_performance_gpu');
+
 const flag = (name: string): string | undefined => {
   const hit = args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   return hit === undefined ? undefined : (hit.split('=')[1] ?? '');
@@ -129,6 +131,7 @@ function createWindow(): BrowserWindow {
   if (PROBE) query['probe'] = '1';
   if (WORKSPACE) query['workspace'] = WORKSPACE;
   if (HARNESS.mode) query['harness'] = HARNESS.mode;
+  if (LOW_POWER_GPU) query['gpu'] = 'low-power';
   const liveScene = flag('live-scene'); // --live-scene=DRIFT: Live starts on that scene (recordings)
   if (liveScene) query['scene'] = liveScene.toUpperCase();
   win.webContents.once('did-finish-load', () => mark('did-finish-load'));
