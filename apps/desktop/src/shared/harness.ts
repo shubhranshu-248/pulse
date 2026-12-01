@@ -25,6 +25,20 @@ export function parseList(v: string | undefined): number[] {
     .filter((n) => Number.isFinite(n) && n >= 0);
 }
 
+/**
+ * Soak coverage (O4): a soak only counts when it rendered >= 95 % of its time and never stalled
+ * for more than 1 s. Chromium pauses rAF for covered or background windows, which hides frames
+ * instead of slowing them - without this check a mostly paused soak still reported PASS.
+ */
+export function soakCoverage(
+  renderedMs: number,
+  longestGapMs: number,
+  seconds: number,
+): { fraction: number; ok: boolean } {
+  const fraction = seconds > 0 ? Math.round((renderedMs / (seconds * 1000)) * 1000) / 1000 : 0;
+  return { fraction, ok: fraction >= 0.95 && longestGapMs <= 1000 };
+}
+
 /** Only plain file names may be written into the harness output folder (no paths). */
 export function safeName(name: string): string | null {
   return /^[\w.-]{1,120}$/.test(name) && !name.startsWith('.') ? name : null;

@@ -1,6 +1,7 @@
 import { createAnalysisBus, type FeatureBus } from '@pulse/engine';
 import { FrameStats, TIERS, type Tier } from '@pulse/render';
 import type { SceneId } from '@pulse/scenes';
+import { soakCoverage } from '../../../shared/harness';
 import { getSession } from '../audio/session-store';
 import { loopedAnalysis } from './fixture';
 import { LiveRunner, windowGpu } from './live-runner';
@@ -13,6 +14,29 @@ export interface SoakOptions {
   seconds: number;
   /** Optional song: played through the live analysis worker (realistic Live load). */
   file?: { name: string; bytes: Uint8Array };
+}
+
+/**
+ * FrameStats.summary() takes `Math.max(...samples)`, which overflows the call stack past ~120k
+ * samples (a 10-minute soak at 240 Hz is ~144k). percentile(100) is the same max without the spread.
+ * TODO(review): fix FrameStats.summary in pulse-render, then use it again here.
+ */
+function summarise(s: FrameStats): {
+  n: number;
+  p50: number;
+  p95: number;
+  p99: number;
+  max: number;
+  fps: number;
+} {
+  return {
+    n: s.count,
+    p50: s.percentile(50),
+    p95: s.percentile(95),
+    p99: s.percentile(99),
+    max: s.percentile(100),
+    fps: s.fps,
+  };
 }
 
 /**
@@ -55,6 +79,8 @@ export async function runSoak(
   const pacing = new FrameStats(1_000_000);
   const changes: { atSec: number; tier: Tier }[] = [];
   let last: Tier = tier;
+  // Coverage: how much of the soak was actually rendered (a paused rAF hides frames, not just slows them).
+  let renderedMs = 0;
   const start = performance.now();
   const runner = new LiveRunner(canvas, bus, {
     time,
@@ -65,7 +91,10 @@ export async function runSoak(
     onStats: () => undefined,
     onWork: (ms, t, interval) => {
       work.push(ms);
-      if (interval > 0) pacing.push(interval);
+      if (interval > 0) {
+        pacing.push(interval);
+        renderedMs += interval;
+      }
       if (t !== last) {
         changes.push({ atSec: (performance.now() - start) / 1000, tier: t });
         last = t;
@@ -84,10 +113,11 @@ export async function runSoak(
     }, 1000);
   });
   runner.stop();
-  const p = pacing.summary();
-  const w = work.summary();
+  const p = summarise(pacing);
+  const w = summarise(work);
   const fixed = o.tier !== 'auto';
-  const pass = w.p99 <= 1000 / 60 && (!fixed || changes.length === 0);
+  const coverage = soakCoverage(renderedMs, p.max, o.seconds);
+  const pass = w.p99 <= 1000 / 60 && (!fixed || changes.length === 0) && coverage.ok;
   return {
     kind: 'soak',
     pass,
@@ -100,6 +130,9 @@ export async function runSoak(
     source: o.file ? o.file.name : 'fixture loop',
     gpu: `${info.description || info.vendor}${info.isFallbackAdapter ? ' (software)' : ''}`,
     canvas: `${canvas.width}x${canvas.height}`,
+    renderedSec: Math.round(renderedMs) / 1000,
+    coverage: coverage.fraction,
+    longestGapMs: p.max,
     workMs: w,
     frameIntervalMs: p,
     droppedFrames: pacing.countAbove(1.5 * p.p50),

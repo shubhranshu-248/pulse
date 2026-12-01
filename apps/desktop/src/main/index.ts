@@ -70,6 +70,9 @@ const writeXrayReport = (): void => {
   if (XRAY_REPORT && lastXrayReport) writeFileSync(XRAY_REPORT, JSON.stringify(lastXrayReport, null, 2));
 };
 if (SCALE) app.commandLine.appendSwitch('force-device-scale-factor', SCALE);
+// Soak (O4) must render every frame for the whole run: Chromium on Windows stops rAF for windows it
+// thinks are covered (native occlusion) or in the background, which silently shortened Card 16 soaks.
+if (HARNESS.mode === 'soak') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 registerAppScheme();
 
@@ -101,6 +104,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       // Songs passed with --xray-file start without a click (captures run unattended).
       autoplayPolicy: 'no-user-gesture-required',
+      backgroundThrottling: HARNESS.mode !== 'soak',
     },
   });
   win.once('ready-to-show', () => {
