@@ -6,6 +6,8 @@ import { judgeProbe } from '../shared/probe';
 import { parseList, parseSize, safeName, type HarnessArgs } from '../shared/harness';
 import { ALLOWED_PERMISSIONS, parseSeek, type XrayArgs } from '../shared/xray';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
+import { allowSong, registerStudioIpc, setOutDir } from './studio';
+import type { StudioArgs } from '../shared/studio';
 
 // Cold-start breakdown (Section 12 budget < 3 s): every mark is ms since the process started.
 const marks: [string, number][] = [];
@@ -47,10 +49,40 @@ const SCENE_TEST = flag('scene-test');
 const SOAK = flag('soak'); // --soak=<SCENE>:<tier|auto>:<seconds>
 const BENCHMARK = flag('benchmark');
 const HARNESS_OUT = flag('out');
+// Studio (P4, Card 19): --studio-render=<song> [--scene --seed --size --fps --codec --supersamples
+// --seconds], --sync-test [--size --fps --codec], --encoders (self-test only). Writes into --out.
+const STUDIO_RENDER = flag('studio-render');
+const STUDIO_MODE: StudioArgs['mode'] | null =
+  STUDIO_RENDER !== undefined
+    ? 'studio-render'
+    : flag('sync-test') !== undefined
+      ? 'sync-test'
+      : flag('encoders') !== undefined
+        ? 'encoders'
+        : null;
+const [sW, sH] = parseSize(flag('size'), [3840, 2160]);
+const codecFlag = flag('codec');
+const STUDIO: StudioArgs | null = STUDIO_MODE
+  ? {
+      mode: STUDIO_MODE,
+      song: STUDIO_RENDER ? STUDIO_RENDER : null,
+      scene: (flag('scene') ?? 'DRIFT').toUpperCase(),
+      seed: Number(flag('seed') ?? 1),
+      width: sW,
+      height: sH,
+      fps: Number(flag('fps') ?? 60),
+      codec: codecFlag === 'hevc' || codecFlag === 'av1' ? codecFlag : 'auto',
+      supersamples: Number(flag('supersamples') ?? 8),
+      seconds: Number(flag('seconds') ?? (STUDIO_MODE === 'sync-test' ? 10 : 0)),
+    }
+  : null;
+if (STUDIO?.song) allowSong(STUDIO.song);
+if (STUDIO) setOutDir(HARNESS_OUT ?? join(process.cwd(), 'pulse-render-out'));
 const [hW, hH] = parseSize(flag('size'), [1920, 1080]);
 const HARNESS: HarnessArgs = {
-  mode:
-    SCENE_TEST !== undefined
+  mode: STUDIO
+    ? 'studio'
+    : SCENE_TEST !== undefined
       ? 'scene-test'
       : BENCHMARK !== undefined
         ? 'benchmark'
@@ -104,7 +136,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       // Songs passed with --xray-file start without a click (captures run unattended).
       autoplayPolicy: 'no-user-gesture-required',
-      backgroundThrottling: HARNESS.mode !== 'soak',
+      backgroundThrottling: HARNESS.mode !== 'soak' && HARNESS.mode !== 'studio',
     },
   });
   win.once('ready-to-show', () => {
@@ -228,6 +260,8 @@ ipcMain.handle('pulse:close-output', () => {
 });
 
 ipcMain.handle('pulse:harness-args', (): HarnessArgs => HARNESS);
+ipcMain.handle('pulse:studio-args', (): StudioArgs | null => STUDIO);
+registerStudioIpc(() => HARNESS_OUT);
 
 ipcMain.handle('pulse:harness-write', (_e, name: string, data: Uint8Array | string) => {
   const safe = safeName(name);

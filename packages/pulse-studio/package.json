@@ -11,9 +11,12 @@
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@pulse/config": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "^4.3.6"
   }
 }

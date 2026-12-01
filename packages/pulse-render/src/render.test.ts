@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blueNoise } from './bluenoise';
-import { fixedSteps, frameTime, subframeTimes } from './clock';
+import { fixedSteps, frameTime, subframeTimes, ticksBetween } from './clock';
 import { agx, halfToFloat, hexToRgb, relativeLuminance, srgbDecode, srgbEncode } from './color';
 import { flashReport, luminanceChanges, maxFlashesPerSecond, measureFrame, type FrameLight } from './flash';
 import { FrameStats } from './frame-stats';
@@ -24,6 +24,20 @@ describe('clocks (Section 10)', () => {
     expect(fixedSteps(0, 1 / 30)).toBe(2);
     expect(fixedSteps(0, 1)).toBe(4);
     expect(fixedSteps(1, 1)).toBe(0);
+  });
+  it('ticks: sub-frames inside a 60 Hz tick do not step; 240 Hz steps every 4th frame', () => {
+    const fps = 60;
+    let steps = 0;
+    let prev = -1;
+    for (let n = 0; n < 120; n++)
+      for (const t of subframeTimes(n, fps, 8)) {
+        if (prev >= 0) steps += ticksBetween(prev, t);
+        prev = t;
+      }
+    expect(steps).toBe(119);
+    const at240 = Array.from({ length: 8 }, (_, i) => ticksBetween(i / 240, (i + 1) / 240));
+    expect(at240).toEqual([0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(ticksBetween(0, 1)).toBe(4);
   });
 });
 

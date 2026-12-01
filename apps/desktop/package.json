@@ -21,6 +21,7 @@
     "@pulse/live": "workspace:*",
     "@pulse/render": "workspace:*",
     "@pulse/scenes": "workspace:*",
+    "@pulse/studio": "workspace:*",
     "@pulse/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -1,6 +1,7 @@
 /** Render-harness options passed from main to the renderer (Card 16 measurements). */
 export interface HarnessArgs {
-  mode: 'scene-test' | 'benchmark' | 'soak' | null;
+  /** 'studio' = --studio-render / --sync-test / --encoders (P4, details in StudioArgs). */
+  mode: 'scene-test' | 'benchmark' | 'soak' | 'studio' | null;
   scene: string;
   tier: string;
   width: number;

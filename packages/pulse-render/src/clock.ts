@@ -24,3 +24,14 @@ export function fixedSteps(tPrev: number, t: number, stepHz = 60, maxSteps = 4):
   if (!(t > tPrev)) return 0;
   return Math.min(maxSteps, Math.max(1, Math.round((t - tPrev) * stepHz)));
 }
+
+/**
+ * Fixed simulation steps whose tick (k / stepHz) falls in (tPrev, t]. Unlike `fixedSteps` this can be
+ * 0, so Studio sub-frames inside one 60 Hz tick do not advance the simulation, and a 240 Hz display
+ * steps once every 4 frames instead of 4x too fast. Capped for Live hitches.
+ */
+export function ticksBetween(tPrev: number, t: number, stepHz = 60, maxSteps = 4): number {
+  if (!(t > tPrev)) return 0;
+  const k = (x: number) => Math.floor(x * stepHz + 1e-6);
+  return Math.min(maxSteps, k(t) - k(tPrev));
+}

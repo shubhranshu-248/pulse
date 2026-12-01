@@ -47,8 +47,8 @@ export interface PostParams {
   grain: number;
   /** Outro fade to the base colour 0-1. */
   fade: number;
-  /** Output bit depth for the dither: 8 (screen) or 10 (Studio 10-bit). */
-  ditherBits: 8 | 10;
+  /** Output bit depth for the dither: 8 (screen), 10, or 0 = none (Studio sub-frames, dithered later). */
+  ditherBits: 0 | 8 | 10;
 }
 
 export const DEFAULT_POST: PostParams = {
@@ -137,6 +137,7 @@ export class RenderCore {
   private tier: TierSettings = TIER_SETTINGS.ultra;
   private frame = 0;
   private timer: GpuTimer | null = null;
+  private taaEnabled = true;
 
   constructor(device: GPUDevice) {
     this.device = device;
@@ -249,6 +250,15 @@ export class RenderCore {
     this.histValid = false;
   }
 
+  /**
+   * Temporal AA on/off (default on, per tier). Studio turns it off: its sub-frames each get their own
+   * jitter and are averaged, which anti-aliases without history (frame-exact, resumable at any frame).
+   */
+  setTemporalAA(on: boolean): void {
+    this.taaEnabled = on;
+    this.histValid = false;
+  }
+
   /** Restart temporal history (scene cut, seek). */
   resetHistory(): void {
     this.histValid = false;
@@ -271,12 +281,17 @@ export class RenderCore {
    * Render one frame of `scene` into `output` (a canvas texture or an rgba16float texture for
    * read-back). Submits the work and returns the frame index used.
    */
-  render(scene: RenderableScene, post: PostParams, output: GPUTexture): number {
+  render(
+    scene: RenderableScene,
+    post: PostParams,
+    output: GPUTexture,
+    opts: { jitter?: readonly [number, number]; frameSeed?: number } = {},
+  ): number {
     if (!this.scene || !this.hist) throw new Error('RenderCore.configure() first');
     const dev = this.device;
     const enc = dev.createCommandEncoder({ label: 'pulse-frame' });
-    const taa = this.tier.taa;
-    const jitter: [number, number] = taa ? taaJitter(this.frame) : [0, 0];
+    const taa = this.tier.taa && this.taaEnabled;
+    const jitter: readonly [number, number] = opts.jitter ?? (taa ? taaJitter(this.frame) : [0, 0]);
     this.timer?.begin(enc);
     scene.encode(
       enc,
@@ -353,9 +368,9 @@ export class RenderCore {
         post.ca,
         post.vignette,
         post.grain,
-        1 / (post.ditherBits === 10 ? 1023 : 255),
+        post.ditherBits === 0 ? 0 : 1 / (post.ditherBits === 10 ? 1023 : 255),
         post.fade,
-        this.frame % 4096,
+        (opts.frameSeed ?? this.frame) % 4096,
         base[0],
         base[1],
         base[2],

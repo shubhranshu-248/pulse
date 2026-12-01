@@ -67,6 +67,7 @@ export * from './features';
 export * from './types';
 export { BARS, ColumnsScene, columnsLayout } from './columns';
 export { DriftScene } from './drift';
+export { SyncScene } from './sync';
 
 import { ColumnsScene } from './columns';
 import { DriftScene } from './drift';
