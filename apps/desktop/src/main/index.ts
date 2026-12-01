@@ -42,6 +42,9 @@ const XRAY_FILE = flag('xray-file');
 const XRAY_SEEK = parseSeek(flag('xray-seek'));
 const XRAY_REPORT = flag('xray-report');
 const MUTE = flag('mute') !== undefined;
+// --xray-source=system (Card 19): press the "System audio" source button on start, as a user
+// gesture, so the real getDisplayMedia -> Windows loopback path runs without a person clicking.
+const XRAY_SOURCE = flag('xray-source');
 let lastXrayReport: unknown = null;
 // Render harness (P3, Card 16): --scene-test=<COLUMNS|DRIFT> or --benchmark[=<scene>], with
 // --tier --size=WxH --fps --seconds --from --stills=<s,s> --out=<folder>. Writes PNGs + JSON, quits.
@@ -170,7 +173,16 @@ function createWindow(): BrowserWindow {
   if (LOW_POWER_GPU) query['gpu'] = 'low-power';
   const liveScene = flag('live-scene'); // --live-scene=DRIFT: Live starts on that scene (recordings)
   if (liveScene) query['scene'] = liveScene.toUpperCase();
-  win.webContents.once('did-finish-load', () => mark('did-finish-load'));
+  win.webContents.once('did-finish-load', () => {
+    mark('did-finish-load');
+    if (XRAY_SOURCE === 'system')
+      setTimeout(() => {
+        const click = `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.includes('System audio')); if (!b) return 'no button'; b.click(); return 'clicked'; })()`;
+        void win.webContents
+          .executeJavaScript(click, true)
+          .then((r: unknown) => process.stdout.write(`PULSE_XRAY_SOURCE system ${String(r)}\n`));
+      }, 3000);
+  });
   mark('load-url');
   void win.loadURL(rendererUrl(query));
   return win;
