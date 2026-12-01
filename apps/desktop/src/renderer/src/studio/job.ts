@@ -269,13 +269,15 @@ export async function runStudioRender(
   const scene = createScene(req.scene, { device, seed: req.seed });
   core.configure(req.width, req.height, 'ultra', scene);
   const key = analysis.keyConfidence > 0.2 ? analysis.key : null;
-  const fadeStart = renderSeconds - OUTRO_FADE_SEC;
+  // Only the true end of the song fades: a partial (--seconds) render stays comparable frame for
+  // frame with the full render (R19 re-render check, Card 19).
+  const fadeStart = durationSec - OUTRO_FADE_SEC;
   const step = (t: number): Partial<PostParams> => {
     bus.advanceTo(t);
     const f = snap.frame(t);
     const params = { intensity: 0.8, accent: accentLinear(key, analysis.mode, f.energy, f.centroid) };
     scene.update(f, params);
-    // The outro fades to the base colour (7.5) over the last 2 s of the render.
+    // The outro fades to the base colour (7.5) over the last 2 s of the song.
     const fade = Math.min(1, Math.max(0, (t - fadeStart) / OUTRO_FADE_SEC));
     return { ...scene.post(f, params), fade, ditherBits: 10 };
   };
