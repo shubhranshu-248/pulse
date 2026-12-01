@@ -120,7 +120,10 @@ export function encoderArgs(e: EncoderName, bitrateK: number, fps: number): stri
 export function colourArgs(e: EncoderName): string[] {
   return [
     '-vf',
-    `scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=${encoderPixFmt(e)}`,
+    // setparams tags the frames themselves: FFmpeg 9 takes primaries/transfer from the frames, so
+    // the output flags below alone left them "unknown" in the MP4 (found on the PC at Card 19).
+    `scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=${encoderPixFmt(e)},` +
+      'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
     '-color_range',
     'tv',
     '-colorspace',

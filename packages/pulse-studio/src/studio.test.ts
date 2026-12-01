@@ -108,6 +108,8 @@ describe('encoders', () => {
     });
     expect(sw.join(' ')).toMatch(/yuv420p10le/);
     expect(sw).not.toContain('1:a:0');
+    // Frames carry BT.709 primaries + transfer, not only the matrix (Card 19: tags were "unknown").
+    expect(sw.join(' ')).toMatch(/setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709/);
     // SVT-AV1 4.x refuses -maxrate in VBR mode (found on the PC at Card 19).
     expect(sw).not.toContain('-maxrate');
     expect(sw[sw.indexOf('-b:v') + 1]).toBe('8000k');
