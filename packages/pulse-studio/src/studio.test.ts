@@ -108,6 +108,9 @@ describe('encoders', () => {
     });
     expect(sw.join(' ')).toMatch(/yuv420p10le/);
     expect(sw).not.toContain('1:a:0');
+    // SVT-AV1 4.x refuses -maxrate in VBR mode (found on the PC at Card 19).
+    expect(sw).not.toContain('-maxrate');
+    expect(sw[sw.indexOf('-b:v') + 1]).toBe('8000k');
   });
   it('decodes to float32 48 kHz stereo on stdout', () => {
     expect(decodeArgs('x.mp3').join(' ')).toMatch(/-ar 48000 -f f32le pipe:1/);

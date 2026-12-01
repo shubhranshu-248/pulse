@@ -99,7 +99,20 @@ export function encoderArgs(e: EncoderName, bitrateK: number, fps: number): stri
       return ['-c:v', e, '-profile:v', 'main10', '-allow_sw', '0', ...vbr];
     case 'libsvtav1':
       // preset 6: the quality/time balance the channel can afford overnight; tune 0 = visual quality.
-      return ['-c:v', e, '-preset', '6', '-svtav1-params', `tune=0:enable-overlays=1:keyint=${gop}`, ...vbr];
+      // SVT-AV1 >= 4.x rejects -maxrate outside CRF mode ("Max Bitrate only supported with CRF
+      // mode"), so the software path is plain VBR at the same target bitrate.
+      return [
+        '-c:v',
+        e,
+        '-preset',
+        '6',
+        '-svtav1-params',
+        `tune=0:enable-overlays=1:keyint=${gop}`,
+        '-b:v',
+        b,
+        '-g',
+        gop,
+      ];
   }
 }
 
