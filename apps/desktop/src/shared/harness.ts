@@ -17,10 +17,10 @@ export function parseSize(v: string | undefined, fallback: [number, number]): [n
   return m ? [Number(m[1]), Number(m[2])] : fallback;
 }
 
-/** Parse "2,10.5,24" into seconds. */
+/** Parse "2,10.5,24" into seconds (PowerShell turns a comma list into one space-separated argument). */
 export function parseList(v: string | undefined): number[] {
   return (v ?? '')
-    .split(',')
+    .split(/[\s,;]+/)
     .map((s) => Number(s))
     .filter((n) => Number.isFinite(n) && n >= 0);
 }
