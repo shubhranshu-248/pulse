@@ -4,6 +4,8 @@ import { BarTrain } from './train';
 import { ADDITIVE, QUAD_WGSL, type Scene, type SceneOptions, type SceneParams } from './types';
 
 export const BARS = 64;
+/** Bloom tail cut for COLUMNS (see PostParams.bloomFloor): the glow stays close to the bars. */
+export const COLUMNS_BLOOM_FLOOR = 0.004;
 /** Bars drawn: the row plus the one entering at the right edge. */
 const SLOTS = BARS + 1;
 
@@ -240,14 +242,14 @@ export class ColumnsScene implements Scene {
       cam[0]!,
       cam[1]!,
       0.3,
-      0.003 + 0.003 * f.energy + 0.003 * f.drop,
+      0, // no background haze: the dark field stays flat charcoal (YouTube bands any near-black gradient, Card 20)
       this.train.scroll,
     ]);
   }
 
   post(f: FeatureFrame): Partial<PostParams> {
     // The drop lifts the bars, not the whole dark field: a wide shallow glow bands after encoding (Card 19).
-    return { bloom: 0.1 + 0.04 * f.drop, exposure: 1 + 0.1 * f.drop };
+    return { bloom: 0.1 + 0.04 * f.drop, exposure: 1 + 0.1 * f.drop, bloomFloor: COLUMNS_BLOOM_FLOOR };
   }
 
   encode(enc: GPUCommandEncoder, target: RenderTarget, jitter: readonly [number, number]): void {

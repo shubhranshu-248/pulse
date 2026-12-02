@@ -2,7 +2,8 @@ import { FULLSCREEN, GRAIN_WGSL } from './common';
 
 /**
  * Final composite (CLAUDE.md 7.5): exposure, bloom blend, faint chromatic aberration, AgX, the
- * charcoal base (#0E0F11, never pure black) screen-blended under the image, 4 % vignette, film
+ * charcoal base (#0E0F11, never pure black, kept flat) screen-blended under the image, 4 % vignette
+ * on the image only, optional bloom tail cut, film
  * grain, outro fade, blue-noise dither for the output bit depth. Output is display-encoded sRGB.
  */
 export const COMPOSITE_WGSL = /* wgsl */ `
@@ -12,7 +13,7 @@ struct U {
   exposure: f32, bloom: f32, ca: f32, vignette: f32,
   grain: f32, dither: f32, fade: f32, frame: f32,
   base: vec4f,
-  noiseSize: f32, bloomNorm: f32, _b: f32, _c: f32,
+  noiseSize: f32, bloomNorm: f32, bloomFloor: f32, _c: f32,
 };
 @group(0) @binding(0) var hdr: texture_2d<f32>;
 @group(0) @binding(1) var bloomTex: texture_2d<f32>;
@@ -57,15 +58,23 @@ fn linear(x: vec3f) -> vec3f {
     textureSampleLevel(hdr, samp, uv + off, 0.0).r,
     textureSampleLevel(hdr, samp, uv, 0.0).g,
     textureSampleLevel(hdr, samp, uv - off, 0.0).b);
-  let b = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb * u.bloomNorm;
+  var b = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb * u.bloomNorm;
+  // Bloom tail cut (per scene): the faintest, widest part of the glow fades out smoothly instead
+  // of spreading over the dark field, where YouTube's re-encode turns it into blocky steps (O5,
+  // Card 20). 0 = off.
+  if (u.bloomFloor > 0.0) {
+    let bl = max(b.r, max(b.g, b.b)) * u.bloom;
+    b *= smoothstep(u.bloomFloor, 3.0 * u.bloomFloor, bl);
+  }
   c = mix(c, b, u.bloom) * u.exposure;
   var disp = agx(c);
+  // Vignette darkens the image, not the base: the charcoal stays perfectly flat corner to corner
+  // (a 1-level step there bands after YouTube's re-encode, Card 20).
+  let v = 1.0 - u.vignette * smoothstep(0.35, 0.85, length(d * vec2f(1.0, 0.8)) * 1.25);
+  disp *= v;
   // Screen-blend over the charcoal base: emission 0 shows exactly #0E0F11.
   let base = linear(u.base.rgb);
   disp = 1.0 - (1.0 - disp) * (1.0 - base);
-  // Vignette: up to u.vignette darker in the corners.
-  let v = 1.0 - u.vignette * smoothstep(0.35, 0.85, length(d * vec2f(1.0, 0.8)) * 1.25);
-  disp *= v;
   // Outro fade towards the base.
   disp = mix(disp, base, u.fade);
   var o = srgb(disp);

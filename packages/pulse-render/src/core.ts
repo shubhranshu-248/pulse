@@ -39,6 +39,11 @@ export interface PostParams {
   bloom: number;
   /** Bloom upsample radius in texels. */
   bloomRadius: number;
+  /**
+   * Bloom tail cut (linear, after the bloom mix): glow fainter than this fades out over 1x-3x.
+   * Keeps wide near-black halos off the dark field (YouTube bands them, Card 20). 0 = off.
+   */
+  bloomFloor: number;
   /** Chromatic aberration strength (uv offset at the corners). */
   ca: number;
   /** Corner darkening 0-1 (7.6: 4 %). */
@@ -55,6 +60,7 @@ export const DEFAULT_POST: PostParams = {
   exposure: 1,
   bloom: 0.06,
   bloomRadius: 1,
+  bloomFloor: 0,
   ca: 0.0015,
   vignette: 0.04,
   grain: 1.6 / 255,
@@ -377,7 +383,7 @@ export class RenderCore {
         1,
         NOISE_SIZE,
         1 / Math.max(1, this.mips.length), // the upsample chain sums the levels
-        0,
+        post.bloomFloor,
         0,
       ]),
     );
