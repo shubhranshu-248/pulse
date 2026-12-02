@@ -153,18 +153,18 @@ export function seamFade(plan: MixPlan, t: number, fps: number): number {
   return f;
 }
 
-/** FFmpeg args: crossfade every track (48 kHz stereo) into one FLAC. */
-export function mixAudioArgs(plan: MixPlan, out: string): string[] {
+/** FFmpeg args: crossfade every track (48 kHz stereo, in mix order) into one FLAC. */
+export function mixAudioArgs(songs: readonly string[], crossfadeSec: number, out: string): string[] {
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
-  for (const t of plan.tracks) args.push('-i', t.song);
-  const n = plan.tracks.length;
+  for (const s of songs) args.push('-i', s);
+  const n = songs.length;
   const f: string[] = [];
   for (let i = 0; i < n; i++)
     f.push(`[${i}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[s${i}]`);
   let prev = 's0';
   for (let i = 1; i < n; i++) {
     const label = i === n - 1 ? 'mix' : `x${i}`;
-    f.push(`[${prev}][s${i}]acrossfade=d=${plan.crossfadeSec}:c1=tri:c2=tri[${label}]`);
+    f.push(`[${prev}][s${i}]acrossfade=d=${crossfadeSec}:c1=tri:c2=tri[${label}]`);
     prev = label;
   }
   args.push('-filter_complex', f.join(';'), '-map', '[mix]', '-c:a', 'flac', '-ar', '48000', out);

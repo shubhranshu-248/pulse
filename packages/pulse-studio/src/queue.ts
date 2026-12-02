@@ -66,6 +66,9 @@ export const QueueSchema = z.object({
   height: z.number().int().positive().default(2160),
   fps: z.number().int().positive().default(60),
   supersamples: z.number().int().positive().default(8),
+  /** Short size (9:16). Only test runs change it. */
+  shortWidth: z.number().int().positive().default(2160),
+  shortHeight: z.number().int().positive().default(3840),
   codec: z.enum(['hevc', 'av1', 'auto']).default('auto'),
   /** Scenes the owner approved for the channel; the director proposes only these. */
   scenes: z.array(sceneEnum).min(1).default(['DRIFT']),

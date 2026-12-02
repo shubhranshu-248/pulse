@@ -535,7 +535,11 @@ describe('mix builder', () => {
   });
   it('builds the FFmpeg crossfade chain and a safe concat list', () => {
     const p = planMix(tracks(10), { crossfadeSec: 6, fps: 60, scenes: ['DRIFT'], mixId: 'm' });
-    const a = mixAudioArgs(p, 'mix.flac').join(' ');
+    const a = mixAudioArgs(
+      p.tracks.map((t) => t.song),
+      p.crossfadeSec,
+      'mix.flac',
+    ).join(' ');
     expect(a.match(/acrossfade=d=6/g)).toHaveLength(9);
     expect(a).toMatch(/\[mix\]/);
     expect(concatList(['seg-00.mp4', "it's.mp4"])).toBe("file 'seg-00.mp4'\nfile 'it'\\''s.mp4'\n");
