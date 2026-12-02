@@ -5,7 +5,7 @@ import { ADDITIVE, QUAD_WGSL, type Scene, type SceneOptions, type SceneParams } 
 
 export const BARS = 64;
 /** Bloom tail cut for COLUMNS (see PostParams.bloomFloor): the glow stays close to the bars. */
-export const COLUMNS_BLOOM_FLOOR = 0.004;
+export const COLUMNS_BLOOM_FLOOR = 0.006;
 /** Bars drawn: the row plus the one entering at the right edge. */
 const SLOTS = BARS + 1;
 
