@@ -44,6 +44,47 @@ export const RenderManifestSchema = z
     pulseCommit: z.string(),
     createdAt: z.string(),
     outputs: z.array(ManifestOutputSchema),
+    /** P5 (optional, schema stays 1): what this render is, so it re-renders exactly (R19). */
+    kind: z.enum(['main', 'short', 'mix']).optional(),
+    /** Excerpt renders (Shorts): song time of frame 0, end, and the discarded warm-up. */
+    window: z
+      .object({
+        start: z.number().nonnegative(),
+        end: z.number().positive(),
+        prerollSec: z.number().nonnegative(),
+      })
+      .optional(),
+    /** The curated art-director treatment (intensity spans are stored, not re-derived). */
+    treatment: z
+      .object({
+        proposal: z.enum(['A', 'B', 'C']),
+        profile: z.string(),
+        spans: z.array(z.object({ start: z.number(), end: z.number(), level: z.number() })),
+        fadeOutSec: z.number().nonnegative(),
+      })
+      .optional(),
+    /** Mix renders: one entry per track segment. */
+    mix: z
+      .object({
+        crossfadeSec: z.number().positive(),
+        audioHash: z.string().regex(/^[0-9a-f]{64}$/),
+        segments: z.array(
+          z.object({
+            ledgerId: z.string(),
+            songHash: z.string().regex(/^[0-9a-f]{64}$/),
+            trackStart: z.number().nonnegative(),
+            frameStart: z.number().int().nonnegative(),
+            frameEnd: z.number().int().positive(),
+            scene: z.string(),
+            seed: z.number().int().nonnegative(),
+          }),
+        ),
+      })
+      .optional(),
+  })
+  .refine((m) => m.scene !== 'XRAY' || m.test, {
+    message: 'X-RAY is never on the channel (8.2)',
+    path: ['scene'],
   })
   .refine((m) => m.test || m.ledgerId !== null, {
     message: 'a non-test render needs a ledgerId (R4)',
@@ -71,6 +112,10 @@ export interface ManifestInput {
   renderVersion: string;
   pulseCommit: string;
   now?: Date;
+  kind?: RenderManifest['kind'];
+  window?: RenderManifest['window'];
+  treatment?: RenderManifest['treatment'];
+  mix?: RenderManifest['mix'];
 }
 
 /**
@@ -85,9 +130,10 @@ export function masterBitrate(width: number, height: number, fps: number, codec:
 
 /** The manifest id is stable for the same inputs (song + look + format), so a re-render is recognisable. */
 export function manifestId(
-  i: Pick<ManifestInput, 'songHash' | 'scene' | 'seed' | 'width' | 'height' | 'fps' | 'codec'>,
+  i: Pick<ManifestInput, 'songHash' | 'scene' | 'seed' | 'width' | 'height' | 'fps' | 'codec' | 'kind'>,
 ): string {
-  return `${i.songHash.slice(0, 12)}-${i.scene.toLowerCase()}-s${i.seed}-${i.height}p${i.fps}-${i.codec}`;
+  const k = i.kind && i.kind !== 'main' ? `${i.kind}-` : '';
+  return `${k}${i.songHash.slice(0, 12)}-${i.scene.toLowerCase()}-s${i.seed}-${i.height}p${i.fps}-${i.codec}`;
 }
 
 export function createManifest(i: ManifestInput): RenderManifest {
@@ -114,6 +160,10 @@ export function createManifest(i: ManifestInput): RenderManifest {
     pulseCommit: i.pulseCommit,
     createdAt: (i.now ?? new Date()).toISOString(),
     outputs: [],
+    ...(i.kind ? { kind: i.kind } : {}),
+    ...(i.window ? { window: i.window } : {}),
+    ...(i.treatment ? { treatment: i.treatment } : {}),
+    ...(i.mix ? { mix: i.mix } : {}),
   });
 }
 
