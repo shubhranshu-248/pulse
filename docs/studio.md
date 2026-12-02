@@ -68,8 +68,9 @@ FFmpeg is found at `$PULSE_FFMPEG`, then `tools/ffmpeg/bin/` (`node tools/ffmpeg
   ≥ 24 px wide are counted per megapixel; > 100 / MP fails. The private YouTube upload (Card 20) is
   the real test.
 - **YouTube proxy (O5, Card 20):** `pnpm yt:proxy <master.mp4> --height=1080|2160 --times=...`
-  (absolute paths) re-encodes the master the way YouTube delivers it (8-bit 4:2:0 VP9, ~5 Mbit/s
-  at 1080p60, ~20 Mbit/s at 2160p60; SVT-AV1 if the FFmpeg build has no libvpx), then runs the
+  (absolute paths) re-encodes the master the way YouTube delivers it (8-bit 4:2:0 VP9, 10 -> 8 bit
+  without dither, ~5 Mbit/s at 1080p60, ~20 Mbit/s at 2160p60; SVT-AV1 if the FFmpeg build has no
+  libvpx; `--dither` for swscale's ordered dither as a worst case), then runs the
   banding probe and counts the grey levels of the dark field (pixels < grey 30 farther than 40 px,
   scaled by height, from any brighter pixel): after the re-encode the grain is gone and every
   extra level there is a visible flat step. Target: one level, the base. `--stills=<t>` writes the
