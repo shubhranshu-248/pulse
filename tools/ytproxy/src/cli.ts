@@ -4,7 +4,7 @@
  * banding probe and the dark-field flat-step count on frames of the result.
  *
  *   pnpm yt:proxy <master.mp4> --height=1080 --times=2,8.37,11.68,17.5 [--out=<folder>]
- *     [--bitrate=5M] [--codec=vp9|av1] [--clip=<from>:<to>] [--stills=11.68] [--margin=40] [--reuse]
+ *     [--bitrate=5M] [--codec=vp9|av1] [--clip=<from>:<to>] [--stills=11.68] [--margin=40] [--reuse] [--dither]
  *
  * Paths must be absolute (pnpm runs this from tools/ytproxy). Times are in the master's seconds.
  * Output: <out>/<name>-yt<height>.webm|mp4, <name>-yt<height>.json and optional PNG stills.
@@ -69,7 +69,10 @@ async function main(): Promise<void> {
 
   let codec = arg('codec') ?? 'vp9';
   if (codec === 'vp9' && !(await hasEncoder('libvpx-vp9'))) codec = 'av1';
-  const name = `${basename(input, extname(input))}-yt${height}`;
+  // 10 -> 8-bit without dither by default: the Card 20 upload showed flat plateaus (base 15), and
+  // swscale's default ordered dither turns the base into a 14/15 pattern that YouTube does not show.
+  const dither = process.argv.includes('--dither');
+  const name = `${basename(input, extname(input))}-yt${height}${dither ? 'd' : ''}`;
   const proxy = join(out, `${name}.${codec === 'vp9' ? 'webm' : 'mp4'}`);
   const kbps = parseFloat(bitrate) * (bitrate.endsWith('M') ? 1000 : 1);
   const enc =
@@ -83,11 +86,11 @@ async function main(): Promise<void> {
   if (!(process.argv.includes('--reuse') && existsSync(proxy))) {
     // prettier-ignore
     await run([
-    '-hide_banner', '-loglevel', 'error', '-stats', '-y', ...clip, '-i', input,
-    '-vf', `scale=${width}:${height}:flags=bicubic,format=yuv420p`,
-    ...enc, '-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.5)}k`, '-bufsize', `${kbps * 2}k`,
-    '-g', '120', '-an', proxy,
-  ]);
+      '-hide_banner', '-loglevel', 'error', '-stats', '-y', ...clip, '-i', input,
+      '-vf', `scale=${width}:${height}:flags=bicubic${dither ? '' : ':sws_dither=none'},format=yuv420p`,
+      ...enc, '-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.5)}k`, '-bufsize', `${kbps * 2}k`,
+      '-g', '120', '-an', proxy,
+    ]);
     console.info(`encoded in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
 
