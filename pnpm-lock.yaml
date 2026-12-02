@@ -359,6 +359,19 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
 
+  tools/ytproxy:
+    dependencies:
+      '@pulse/studio':
+        specifier: workspace:*
+        version: link:../../packages/pulse-studio
+    devDependencies:
+      '@pulse/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+
 packages:
 
   '@babel/code-frame@7.29.7':

@@ -1,0 +1,21 @@
+{
+  "name": "@pulse/tools-ytproxy",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "YouTube proxy (O5): re-encode a master to YouTube-like 8-bit 4:2:0, then banding + dark-field flat-step checks.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "proxy": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@pulse/studio": "workspace:*"
+  },
+  "devDependencies": {
+    "@pulse/config": "workspace:*",
+    "@types/node": "^26.6.11"
+  }
+}

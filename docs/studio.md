@@ -67,6 +67,13 @@ FFmpeg is found at `$PULSE_FFMPEG`, then `tools/ffmpeg/bin/` (`node tools/ffmpeg
   8-bit grey WITHOUT dithering (worst case of a viewer's pipeline); 1-level steps between runs
   ≥ 24 px wide are counted per megapixel; > 100 / MP fails. The private YouTube upload (Card 20) is
   the real test.
+- **YouTube proxy (O5, Card 20):** `pnpm yt:proxy <master.mp4> --height=1080|2160 --times=...`
+  (absolute paths) re-encodes the master the way YouTube delivers it (8-bit 4:2:0 VP9, ~5 Mbit/s
+  at 1080p60, ~20 Mbit/s at 2160p60; SVT-AV1 if the FFmpeg build has no libvpx), then runs the
+  banding probe and counts the grey levels of the dark field (pixels < grey 30 farther than 40 px,
+  scaled by height, from any brighter pixel): after the re-encode the grain is gone and every
+  extra level there is a visible flat step. Target: one level, the base. `--stills=<t>` writes the
+  frame normal and stretched (grey 8-30 -> 0-255); `--reuse` probes an existing proxy again.
 - **Flashes (R12):** every rendered frame through the WCAG detector.
 
 Test renders are `test: true` with no ledger id and must never be uploaded publicly. From P5 a
