@@ -1,6 +1,7 @@
 import type { AdapterFacts } from '../shared/probe';
 import type { DisplayInfo, HarnessArgs } from '../shared/harness';
 import type { XrayArgs } from '../shared/xray';
+import type { StudioApi } from '../shared/studio';
 
 declare global {
   interface Window {
@@ -17,6 +18,7 @@ declare global {
       openOutput(displayId: number): Promise<boolean>;
       closeOutput(): Promise<void>;
       onOutputClosed(fn: () => void): () => void;
+      studio: StudioApi;
     };
   }
 }

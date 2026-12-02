@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { AdapterFacts } from '../shared/probe';
 import type { DisplayInfo, HarnessArgs } from '../shared/harness';
 import type { XrayArgs } from '../shared/xray';
+import type { BeginJob, StudioApi } from '../shared/studio';
 
 /** The only bridge between the renderer and Node (sandboxed, context-isolated). */
 const api = {
@@ -19,6 +20,31 @@ const api = {
     ipcRenderer.invoke('pulse:harness-write', name, data),
   harnessDone: (summary: string, ok: boolean): Promise<void> =>
     ipcRenderer.invoke('pulse:harness-done', summary, ok),
+  /** Studio (P4): FFmpeg helper - self-test, one decode, frame pipe, verification reads. */
+  studio: {
+    args: (): ReturnType<StudioApi['args']> => ipcRenderer.invoke('pulse:studio-args'),
+    encoders: (force = false): ReturnType<StudioApi['encoders']> =>
+      ipcRenderer.invoke('studio:encoders', force),
+    pickSong: (): Promise<string | null> => ipcRenderer.invoke('studio:pick-song'),
+    pickOut: (): Promise<string | null> => ipcRenderer.invoke('studio:pick-out'),
+    defaultOut: (): Promise<string> => ipcRenderer.invoke('studio:default-out'),
+    setOut: (dir: string): Promise<string> => ipcRenderer.invoke('studio:set-out', dir),
+    prepare: (file: string): ReturnType<StudioApi['prepare']> => ipcRenderer.invoke('studio:prepare', file),
+    begin: (job: BeginJob): Promise<string> => ipcRenderer.invoke('studio:begin', job),
+    frame: (bytes: Uint8Array): Promise<void> => ipcRenderer.invoke('studio:frame', bytes),
+    finish: (): ReturnType<StudioApi['finish']> => ipcRenderer.invoke('studio:finish'),
+    abort: (): Promise<void> => ipcRenderer.invoke('studio:abort'),
+    captureSync: (
+      name: string,
+      square: [number, number, number, number],
+    ): ReturnType<StudioApi['captureSync']> => ipcRenderer.invoke('studio:capture-sync', name, square),
+    grabGrey: (name: string, times: number[], w: number, h: number): Promise<Uint8Array[]> =>
+      ipcRenderer.invoke('studio:grab-grey', name, times, w, h),
+    write: (name: string, data: Uint8Array | string): Promise<string> =>
+      ipcRenderer.invoke('studio:write', name, data),
+    commit: (): Promise<string> => ipcRenderer.invoke('studio:commit'),
+    reveal: (file: string): Promise<void> => ipcRenderer.invoke('studio:reveal', file),
+  } satisfies StudioApi,
   /** Stage mode: displays, projector output window. */
   displays: (): Promise<DisplayInfo[]> => ipcRenderer.invoke('pulse:displays'),
   openOutput: (displayId: number): Promise<boolean> => ipcRenderer.invoke('pulse:open-output', displayId),

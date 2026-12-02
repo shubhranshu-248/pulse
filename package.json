@@ -20,7 +20,8 @@
     "ffmpeg:fetch": "node tools/ffmpeg/fetch.mjs",
     "golden:build": "pnpm --filter @pulse/tools-golden build-set",
     "golden:check": "pnpm --filter @pulse/tools-golden check-set",
-    "flash:check": "pnpm --filter @pulse/tools-flash check-report"
+    "flash:check": "pnpm --filter @pulse/tools-flash check-report",
+    "yt:proxy": "pnpm --filter @pulse/tools-ytproxy proxy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

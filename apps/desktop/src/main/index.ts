@@ -6,6 +6,8 @@ import { judgeProbe } from '../shared/probe';
 import { parseList, parseSize, safeName, type HarnessArgs } from '../shared/harness';
 import { ALLOWED_PERMISSIONS, parseSeek, type XrayArgs } from '../shared/xray';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
+import { allowSong, registerStudioIpc, setOutDir } from './studio';
+import type { StudioArgs } from '../shared/studio';
 
 // Cold-start breakdown (Section 12 budget < 3 s): every mark is ms since the process started.
 const marks: [string, number][] = [];
@@ -40,6 +42,9 @@ const XRAY_FILE = flag('xray-file');
 const XRAY_SEEK = parseSeek(flag('xray-seek'));
 const XRAY_REPORT = flag('xray-report');
 const MUTE = flag('mute') !== undefined;
+// --xray-source=system (Card 19): press the "System audio" source button on start, as a user
+// gesture, so the real getDisplayMedia -> Windows loopback path runs without a person clicking.
+const XRAY_SOURCE = flag('xray-source');
 let lastXrayReport: unknown = null;
 // Render harness (P3, Card 16): --scene-test=<COLUMNS|DRIFT> or --benchmark[=<scene>], with
 // --tier --size=WxH --fps --seconds --from --stills=<s,s> --out=<folder>. Writes PNGs + JSON, quits.
@@ -47,10 +52,40 @@ const SCENE_TEST = flag('scene-test');
 const SOAK = flag('soak'); // --soak=<SCENE>:<tier|auto>:<seconds>
 const BENCHMARK = flag('benchmark');
 const HARNESS_OUT = flag('out');
+// Studio (P4, Card 19): --studio-render=<song> [--scene --seed --size --fps --codec --supersamples
+// --seconds], --sync-test [--size --fps --codec], --encoders (self-test only). Writes into --out.
+const STUDIO_RENDER = flag('studio-render');
+const STUDIO_MODE: StudioArgs['mode'] | null =
+  STUDIO_RENDER !== undefined
+    ? 'studio-render'
+    : flag('sync-test') !== undefined
+      ? 'sync-test'
+      : flag('encoders') !== undefined
+        ? 'encoders'
+        : null;
+const [sW, sH] = parseSize(flag('size'), [3840, 2160]);
+const codecFlag = flag('codec');
+const STUDIO: StudioArgs | null = STUDIO_MODE
+  ? {
+      mode: STUDIO_MODE,
+      song: STUDIO_RENDER ? STUDIO_RENDER : null,
+      scene: (flag('scene') ?? 'DRIFT').toUpperCase(),
+      seed: Number(flag('seed') ?? 1),
+      width: sW,
+      height: sH,
+      fps: Number(flag('fps') ?? 60),
+      codec: codecFlag === 'hevc' || codecFlag === 'av1' ? codecFlag : 'auto',
+      supersamples: Number(flag('supersamples') ?? 8),
+      seconds: Number(flag('seconds') ?? (STUDIO_MODE === 'sync-test' ? 10 : 0)),
+    }
+  : null;
+if (STUDIO?.song) allowSong(STUDIO.song);
+if (STUDIO) setOutDir(HARNESS_OUT ?? join(process.cwd(), 'pulse-render-out'));
 const [hW, hH] = parseSize(flag('size'), [1920, 1080]);
 const HARNESS: HarnessArgs = {
-  mode:
-    SCENE_TEST !== undefined
+  mode: STUDIO
+    ? 'studio'
+    : SCENE_TEST !== undefined
       ? 'scene-test'
       : BENCHMARK !== undefined
         ? 'benchmark'
@@ -104,7 +139,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
       // Songs passed with --xray-file start without a click (captures run unattended).
       autoplayPolicy: 'no-user-gesture-required',
-      backgroundThrottling: HARNESS.mode !== 'soak',
+      backgroundThrottling: HARNESS.mode !== 'soak' && HARNESS.mode !== 'studio',
     },
   });
   win.once('ready-to-show', () => {
@@ -138,7 +173,16 @@ function createWindow(): BrowserWindow {
   if (LOW_POWER_GPU) query['gpu'] = 'low-power';
   const liveScene = flag('live-scene'); // --live-scene=DRIFT: Live starts on that scene (recordings)
   if (liveScene) query['scene'] = liveScene.toUpperCase();
-  win.webContents.once('did-finish-load', () => mark('did-finish-load'));
+  win.webContents.once('did-finish-load', () => {
+    mark('did-finish-load');
+    if (XRAY_SOURCE === 'system')
+      setTimeout(() => {
+        const click = `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.includes('System audio')); if (!b) return 'no button'; b.click(); return 'clicked'; })()`;
+        void win.webContents
+          .executeJavaScript(click, true)
+          .then((r: unknown) => process.stdout.write(`PULSE_XRAY_SOURCE system ${String(r)}\n`));
+      }, 3000);
+  });
   mark('load-url');
   void win.loadURL(rendererUrl(query));
   return win;
@@ -192,6 +236,11 @@ ipcMain.handle('pulse:displays', () =>
 );
 
 ipcMain.handle('pulse:open-output', (_e, displayId: number) => {
+  openOutput(displayId);
+  return true;
+});
+
+function openOutput(displayId: number): BrowserWindow {
   const d = screen.getAllDisplays().find((x) => x.id === displayId) ?? screen.getPrimaryDisplay();
   outputWin?.close();
   const win = new BrowserWindow({
@@ -219,8 +268,60 @@ ipcMain.handle('pulse:open-output', (_e, displayId: number) => {
   });
   void win.loadURL(rendererUrl({ platform: process.platform, output: '1' }));
   outputWin = win;
-  return true;
-});
+  return win;
+}
+
+/**
+ * --output-test (Card 19, stage mode): open the projector output on the primary display through the
+ * same path as the Live button, check it is fullscreen over the display, press Esc inside it
+ * (a real keyDown input event) and check it closes. Window-only captures go to --out.
+ */
+async function outputTest(main: BrowserWindow, out: string): Promise<void> {
+  const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  mkdirSync(out, { recursive: true });
+  const snap = async (w: BrowserWindow, name: string): Promise<void> =>
+    writeFileSync(join(out, name), (await w.webContents.capturePage()).toPNG());
+  await wait(4000);
+  await snap(main, 'output-test-1-before.png');
+  const d = screen.getPrimaryDisplay();
+  const w = openOutput(d.id);
+  const closed = new Promise<number>((r) => {
+    w.once('closed', () => r(Date.now()));
+  });
+  await new Promise<void>((r) => w.webContents.once('did-finish-load', () => r()));
+  await wait(3000);
+  const b = w.getBounds();
+  const fullscreen = w.isFullScreen();
+  const covers =
+    b.x === d.bounds.x && b.y === d.bounds.y && b.width === d.bounds.width && b.height === d.bounds.height;
+  await snap(w, 'output-test-2-open.png');
+  w.focus();
+  w.webContents.focus();
+  const sent = Date.now();
+  w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+  w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+  const at = await Promise.race([closed, wait(3000).then(() => -1)]);
+  const escMs = at < 0 ? -1 : at - sent;
+  await wait(1000);
+  await snap(main, 'output-test-3-after.png');
+  const pass = fullscreen && covers && escMs >= 0;
+  const result = {
+    pass,
+    display: { id: d.id, bounds: d.bounds, scaleFactor: d.scaleFactor },
+    window: b,
+    fullscreen,
+    covers,
+    escClosed: escMs >= 0,
+    escMs,
+  };
+  writeFileSync(join(out, 'output-test.json'), JSON.stringify(result, null, 1));
+  process.stdout.write(
+    `PULSE_HARNESS ${pass ? 'PASS' : 'FAIL'} output-test fullscreen=${fullscreen} covers=${covers} ` +
+      `window=${b.width}x${b.height}@${b.x},${b.y} display=${d.bounds.width}x${d.bounds.height} ` +
+      `esc=${escMs >= 0 ? `closed(${escMs}ms)` : 'not-closed'}\n`,
+  );
+  app.exit(pass ? 0 : 4);
+}
 
 ipcMain.handle('pulse:close-output', () => {
   outputWin?.close();
@@ -228,6 +329,8 @@ ipcMain.handle('pulse:close-output', () => {
 });
 
 ipcMain.handle('pulse:harness-args', (): HarnessArgs => HARNESS);
+ipcMain.handle('pulse:studio-args', (): StudioArgs | null => STUDIO);
+registerStudioIpc(() => HARNESS_OUT);
 
 ipcMain.handle('pulse:harness-write', (_e, name: string, data: Uint8Array | string) => {
   const safe = safeName(name);
@@ -297,8 +400,14 @@ app
     mark('when-ready');
     serveRenderer(join(__dirname, '../renderer'));
     setupCapturePermissions();
-    createWindow();
+    const main = createWindow();
     mark('window-created');
+    const outputTestOut = flag('output-test');
+    if (outputTestOut !== undefined)
+      main.once(
+        'ready-to-show',
+        () => void outputTest(main, outputTestOut || join(process.cwd(), 'pulse-output-test')),
+      );
     if (PROBE)
       setTimeout(() => {
         process.stdout.write('PULSE_PROBE FAIL - timed out after 30 s\n');

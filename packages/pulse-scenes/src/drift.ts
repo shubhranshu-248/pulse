@@ -1,4 +1,10 @@
-import { HDR_FORMAT, fixedSteps, type PostParams, type RenderTarget, type TierSettings } from '@pulse/render';
+import {
+  HDR_FORMAT,
+  ticksBetween,
+  type PostParams,
+  type RenderTarget,
+  type TierSettings,
+} from '@pulse/render';
 import type { FeatureFrame } from './features';
 import { ADDITIVE, QUAD_WGSL, type Scene, type SceneOptions, type SceneParams } from './types';
 
@@ -345,7 +351,7 @@ export class DriftScene implements Scene {
 
   update(f: FeatureFrame, p: SceneParams): void {
     const t = f.t;
-    this.steps = this.lastT === null ? 1 : fixedSteps(this.lastT, t, STEP_HZ, 4);
+    this.steps = this.lastT === null ? 1 : ticksBetween(this.lastT, t, STEP_HZ, 4);
     this.lastT = t;
     const unit = Math.min(this.w, this.h);
     // Energy sets the flow speed (fraction of the short side per second).

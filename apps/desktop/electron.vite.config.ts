@@ -11,7 +11,8 @@ const isolationHeaders = {
 };
 
 export default defineConfig({
-  main: { build: { outDir: 'out/main' } },
+  // Workspace packages are TypeScript source: bundle them (and zod) into main instead of require()-ing them.
+  main: { build: { outDir: 'out/main', externalizeDeps: { exclude: ['@pulse/studio', 'zod'] } } },
   preload: { build: { outDir: 'out/preload' } },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),

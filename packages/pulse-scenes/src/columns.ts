@@ -1,13 +1,19 @@
 import { HDR_FORMAT, type PostParams, type RenderTarget } from '@pulse/render';
 import type { FeatureFrame } from './features';
+import { BarTrain } from './train';
 import { ADDITIVE, QUAD_WGSL, type Scene, type SceneOptions, type SceneParams } from './types';
 
 export const BARS = 64;
+/** Bloom tail cut for COLUMNS (see PostParams.bloomFloor): the glow stays close to the bars. */
+export const COLUMNS_BLOOM_FLOOR = 0.006;
+/** Bars drawn: the row plus the one entering at the right edge. */
+const SLOTS = BARS + 1;
 
 /**
- * COLUMNS (8.2, signature scene): 64 log-spaced bars on a glossy floor. Band energy = height,
- * brightness = glow at the tips, downbeat = a soft floor pulse, kick = a 1-2 % nudge, the drop =
- * bloom + accent saturation once (storyboard 1). P0 style frame: columns-16x9.png.
+ * COLUMNS (8.2, signature scene): a train of 64 bars on a glossy floor, gliding right to left
+ * along the timeline (ADR-012) - each bar is one eighth note of the song, its height the loudness
+ * of that moment. Brightness = glow at the tips, downbeat = a soft floor pulse, kick = a 1-2 %
+ * nudge, the drop = bloom + accent saturation once (storyboard 1). P0 style frame: columns-16x9.png.
  */
 const WGSL = /* wgsl */ `
 ${QUAD_WGSL}
@@ -17,9 +23,10 @@ struct U {
   floorY: f32, x0: f32, gap: f32, barW: f32,
   maxH: f32, floorPulse: f32, drop: f32, nudge: f32,
   cam: vec2f, reflect: f32, haze: f32,
+  scroll: f32, _p0: f32, _p1: f32, _p2: f32, // scroll: 0-1 of a slot the row has glided left
 };
 @group(0) @binding(0) var<uniform> u: U;
-@group(0) @binding(1) var<storage, read> heights: array<f32, ${BARS}>;
+@group(0) @binding(1) var<storage, read> heights: array<f32, ${SLOTS}>;
 
 const TEXT = vec3f(0.78, 0.78, 0.78); // neutral: AgX keeps it from reading warm
 
@@ -28,6 +35,7 @@ struct VOut {
   @location(0) local: vec2f,   // x from bar centre (px), y above the floor (px; negative = reflection)
   @location(1) @interpolate(flat) bar: vec2f, // (height px, mirror 0/1)
   @location(2) @interpolate(flat) kind: u32,  // 0 bar, 1 floor line
+  @location(3) @interpolate(flat) fade: f32,  // edge fade: enters at the right, leaves at the left
 };
 
 fn camera(p: vec2f) -> vec2f {
@@ -39,7 +47,7 @@ fn camera(p: vec2f) -> vec2f {
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
   let q = quadCorner(vi);
   var o: VOut;
-  if (ii == ${BARS * 2}u) {
+  if (ii == ${SLOTS * 2}u) {
     // Floor line: spans the bars plus a margin, a few px tall (more on a pulse).
     let w = f32(${BARS}) * u.gap + 4.0 * u.gap;
     let hh = 5.0 + 10.0 * u.floorPulse;
@@ -48,12 +56,25 @@ fn camera(p: vec2f) -> vec2f {
     o.local = vec2f((q.x - 0.5) * 2.0, (q.y - 0.5) * 2.0 * hh);
     o.bar = vec2f(hh, 0.0);
     o.kind = 1u;
+    o.fade = 1.0;
     return o;
   }
-  let b = ii % ${BARS}u;
-  let mirror = ii >= ${BARS}u;
+  let b = ii % ${SLOTS}u;
+  let mirror = ii >= ${SLOTS}u;
+  if (heights[b] <= 0.0) {
+    // No bar in this slot yet (the train is still arriving): a degenerate quad, nothing drawn.
+    o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
+    o.local = vec2f(0.0);
+    o.bar = vec2f(0.0);
+    o.kind = 0u;
+    o.fade = 0.0;
+    return o;
+  }
   let h = max(heights[b], 1.0);
-  let xc = u.x0 + (f32(b) + 0.5) * u.gap;
+  // Train: slot b sits at b + 0.5 - scroll gaps; the newest (b = BARS) glides in from the right edge.
+  let xc = u.x0 + (f32(b) + 0.5 - u.scroll) * u.gap;
+  let span = f32(${BARS}) * u.gap;
+  o.fade = smoothstep(0.0, 10.0 * u.gap, xc - u.x0) * smoothstep(-0.75 * u.gap, 1.0 * u.gap, u.x0 + span + 0.5 * u.gap - xc);
   let m = 3.0; // AA margin (px)
   let half = u.barW * 0.5 + m;
   var y0 = u.floorY - h - m;
@@ -95,11 +116,11 @@ fn camera(p: vec2f) -> vec2f {
   let v = clamp(y / max(h, 1.0), 0.0, 1.0);
   let hn = clamp(h / u.maxH, 0.0, 1.0);
   let glow = u.accent.a;
-  let body = TEXT * mix(0.06, 0.62, smoothstep(0.0, 0.7, v));
+  let body = TEXT * mix(0.05, 0.5, smoothstep(0.0, 0.7, v));
   let tip = acc * (2.0 + 4.0 * glow) * (0.5 + 0.9 * hn) * (1.0 + 1.2 * u.drop);
   var c = mix(body, tip, smoothstep(0.62, 0.98, v));
   if (mirror) { c *= u.reflect * exp(-depth / (0.22 * u.maxH)); }
-  return vec4f(c * cover, 1.0);
+  return vec4f(c * cover * in.fade, 1.0);
 }
 
 // Background: a faint accent haze around the floor (never pure black, 7.1), lifted by the drop.
@@ -141,9 +162,8 @@ export class ColumnsScene implements Scene {
   private readonly hbuf: GPUBuffer;
   private readonly bind: GPUBindGroup;
   private readonly bgBind: GPUBindGroup;
-  private readonly level = new Float32Array(BARS);
-  private readonly heights = new Float32Array(BARS);
-  private peak = 0.6;
+  private readonly train = new BarTrain(BARS);
+  private readonly heights = new Float32Array(SLOTS);
   private w = 1;
   private h = 1;
   private uni = new Float32Array(24);
@@ -166,7 +186,10 @@ export class ColumnsScene implements Scene {
       size: this.uni.byteLength,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.hbuf = dev.createBuffer({ size: BARS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.hbuf = dev.createBuffer({
+      size: SLOTS * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     this.bind = dev.createBindGroup({
       layout: this.pipe.getBindGroupLayout(0),
       entries: [
@@ -187,25 +210,12 @@ export class ColumnsScene implements Scene {
 
   update(f: FeatureFrame, p: SceneParams): void {
     const L = columnsLayout(this.w, this.h);
-    // Display range: the top 0.42 below a slowly following spectrum peak (dB-mapped bands).
-    // Neighbouring bands blended a little: the outline reads as one smooth envelope (P0 frame).
-    const band = (b: number): number => f.bands[Math.min(BARS - 1, Math.max(0, b))] ?? 0;
-    const smooth = new Float32Array(BARS);
-    for (let b = 0; b < BARS; b++) smooth[b] = 0.2 * band(b - 1) + 0.6 * band(b) + 0.2 * band(b + 1);
-    let mx = 0;
-    for (let b = 0; b < BARS; b++) mx = Math.max(mx, smooth[b]!);
     const dt = Math.min(0.1, f.dt || 1 / 60);
-    this.peak += (mx - this.peak) * (mx > this.peak ? 1 - Math.exp(-dt / 0.3) : 1 - Math.exp(-dt / 4));
-    const floor = this.peak - 0.42;
+    this.train.step(f, dt);
     const scale = L.maxH * (0.42 + 0.58 * p.intensity) * (1 + 0.08 * f.drop);
-    for (let b = 0; b < BARS; b++) {
-      const x = Math.max(0, (smooth[b]! - floor) / 0.42);
-      // Soft knee: loud bands approach the top instead of clipping into flat plateaus.
-      const target = Math.min(1, (1 - Math.exp(-1.6 * x ** 1.2)) / (1 - Math.exp(-1.6 * 1.25)));
-      const cur = this.level[b]!;
-      const tau = target > cur ? 0.03 : 0.18; // attack 30 ms, release 180 ms
-      this.level[b] = cur + (target - cur) * (1 - Math.exp(-dt / tau));
-      this.heights[b] = Math.max(this.h * 0.004, this.level[b]! * scale);
+    for (let b = 0; b < SLOTS; b++) {
+      const lv = this.train.levels[b]!;
+      this.heights[b] = lv < 0 ? 0 : Math.max(this.h * 0.004, lv * scale);
     }
     const t = f.t;
     // Slow camera drift (P5): a few pixels over tens of seconds, never shake.
@@ -232,12 +242,14 @@ export class ColumnsScene implements Scene {
       cam[0]!,
       cam[1]!,
       0.3,
-      0.004 + 0.004 * f.energy + 0.02 * f.drop,
+      0, // no background haze: the dark field stays flat charcoal (YouTube bands any near-black gradient, Card 20)
+      this.train.scroll,
     ]);
   }
 
   post(f: FeatureFrame): Partial<PostParams> {
-    return { bloom: 0.1 + 0.1 * f.drop, exposure: 1 + 0.15 * f.drop };
+    // The drop lifts the bars, not the whole dark field: a wide shallow glow bands after encoding (Card 19).
+    return { bloom: 0.1 + 0.04 * f.drop, exposure: 1 + 0.1 * f.drop, bloomFloor: COLUMNS_BLOOM_FLOOR };
   }
 
   encode(enc: GPUCommandEncoder, target: RenderTarget, jitter: readonly [number, number]): void {
@@ -255,7 +267,7 @@ export class ColumnsScene implements Scene {
     pass.draw(3);
     pass.setPipeline(this.pipe);
     pass.setBindGroup(0, this.bind);
-    pass.draw(6, BARS * 2 + 1);
+    pass.draw(6, SLOTS * 2 + 1);
     pass.end();
   }
 

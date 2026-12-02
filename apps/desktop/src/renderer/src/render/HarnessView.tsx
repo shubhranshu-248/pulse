@@ -4,6 +4,17 @@ import { runSoak } from './soak';
 import { TIERS, acquireGpu, type Tier } from '@pulse/render';
 import { AVAILABLE_SCENES, type SceneId } from '@pulse/scenes';
 import { runBenchmark, runSceneTest } from './harness';
+import { runStudioRender, runSyncTest, type StudioResult } from '../studio/job';
+
+function studioSummary(r: StudioResult): string {
+  const s = r.sync
+    ? ` sync=${r.sync.pass ? 'pass' : 'FAIL'} maxErr=${r.sync.maxAbsErrorMs.toFixed(1)}ms(${r.sync.maxAbsErrorFrames.toFixed(2)}f) mean=${r.sync.meanErrorMs.toFixed(1)}ms clicks=${r.sync.clicks} flashes=${r.sync.flashes}`
+    : '';
+  const b = r.banding.worst
+    ? ` banding=${r.banding.worst.pass ? 'pass' : 'FAIL'}(${r.banding.worst.contoursPerMp.toFixed(0)}/MP)`
+    : '';
+  return `encoder=${r.encoder} frames=${r.frames} render=${r.renderSec.toFixed(1)}s (${r.framesPerSec.toFixed(2)} fps) flash=${r.flash.pass ? 'pass' : 'FAIL'}${s}${b} file="${r.file}"${r.problems.length ? ` problems="${r.problems.join('; ')}"` : ''}`;
+}
 
 /** Full-window status for the render harness (--scene-test / --benchmark); quits when done. */
 export function HarnessView() {
@@ -20,6 +31,48 @@ export function HarnessView() {
         const scene = (AVAILABLE_SCENES as readonly string[]).includes(args.scene)
           ? (args.scene as SceneId)
           : 'COLUMNS';
+        if (args.mode === 'studio') {
+          const st = await api.studio.args();
+          if (!st) throw new Error('no studio arguments');
+          if (st.mode === 'encoders') {
+            const r = await api.studio.encoders(true);
+            await api.harnessWrite('encoders.json', JSON.stringify(r, null, 1));
+            const ok = r.tests.filter((t) => t.ok);
+            await api.harnessDone(
+              `encoders ${r.tests.map((t) => `${t.encoder}:${t.ok ? `ok(${t.ms}ms)` : 'no'}`).join(' ')} pick=${ok[0]?.encoder ?? 'none'} ffmpeg="${r.version}"`,
+              ok.length > 0,
+            );
+            return;
+          }
+          const progress = (p: { line: string; fraction: number; etaSec?: number }) =>
+            setLine(
+              `${p.line} ${Math.round(p.fraction * 100)} %${p.etaSec !== undefined && Number.isFinite(p.etaSec) ? ` · ${Math.ceil(p.etaSec / 60)} min left` : ''}`,
+            );
+          const r =
+            st.mode === 'sync-test'
+              ? await runSyncTest(device, gpu, api.studio, st, progress)
+              : await runStudioRender(
+                  device,
+                  gpu,
+                  api.studio,
+                  {
+                    song: st.song ?? '',
+                    scene: (AVAILABLE_SCENES as readonly string[]).includes(st.scene)
+                      ? (st.scene as SceneId)
+                      : 'DRIFT',
+                    seed: st.seed,
+                    width: st.width,
+                    height: st.height,
+                    fps: st.fps,
+                    codec: st.codec,
+                    supersamples: st.supersamples,
+                    seconds: st.seconds,
+                  },
+                  progress,
+                );
+          await api.harnessDone(`${st.mode} ${studioSummary(r)} gpu="${gpu}"`, r.ok);
+          return;
+        }
         if (args.mode === 'benchmark') {
           setLine(`Benchmarking ${scene} on ${gpu}…`);
           const r = await runBenchmark(device, scene, args.width, args.height);
