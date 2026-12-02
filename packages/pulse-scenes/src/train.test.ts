@@ -32,7 +32,8 @@ function run(sec: number, fps: number, hit: number, bpm = 120): BarTrain {
   for (let n = 0; n < sec * fps; n++) {
     const t = n / fps;
     const loud = Math.abs(t - hit) < 0.5 / fps;
-    tr.step(frame(t, { bpm, energy: loud ? 1 : 0.1, kick: loud ? 1 : 0 }), 1 / fps);
+    const beat = t >= hit - 0.5 / fps ? Math.exp(-Math.max(0, t - hit) / 0.2) : 0;
+    tr.step(frame(t, { bpm, energy: loud ? 1 : 0.1, kick: loud ? 1 : 0, beat }), 1 / fps);
   }
   return tr;
 }
@@ -45,41 +46,58 @@ describe('COLUMNS bar train (ADR-012)', () => {
     expect(trainRate({ bpm: 0, confident: true })).toBe(TRAIN_FALLBACK_RATE);
   });
 
-  it('body is 0-1 from energy + spectrum; hits come from drums only when the beat is confident', () => {
+  it('body is 0-1 from energy + spectrum; hits come from the beat grid only when confident', () => {
     expect(frameBody(frame(0, { energy: 0 }))).toBe(0);
     expect(frameBody(frame(0, { energy: 1, bands: new Float32Array(64).fill(1) }))).toBe(1);
-    expect(frameHit(frame(0, { kick: 1 }))).toBe(1);
-    expect(frameHit(frame(0, { snare: 1 }))).toBeCloseTo(0.6, 6);
-    expect(frameHit(frame(0, { hat: 1 }))).toBe(0); // offbeat hats must not lift every bar
-    expect(frameHit(frame(0, { kick: 1, confident: false }))).toBe(0);
+    expect(frameHit(frame(0, { downbeat: 1 }))).toBe(1);
+    expect(frameHit(frame(0, { beat: 1 }))).toBeCloseTo(0.85, 6);
+    // Kick / snare / hat detections never lift a bar by themselves (bass lines trigger the kick band).
+    expect(frameHit(frame(0, { kick: 1, snare: 1, hat: 1 }))).toBe(0);
+    expect(frameHit(frame(0, { beat: 1, confident: false }))).toBe(0);
   });
 
-  it('a skyline, not a wall: house loop (kick on beats, hats on offbeats) - kicks stand tall', () => {
-    // 124 BPM, 8 slots per 4 beats: kick on every beat, open hat on every offbeat, loud body
-    // that also swells on the kick (like a real mix), 40 s in.
+  it('a skyline, not a wall: bass-heavy loop with "kicks" every 0.13 s - beat slots stand tall', () => {
+    // 130 BPM (the aurec case): beat events every 0.46 s (downbeat every 4th), the kick detector
+    // firing on the bass line every 0.13 s, loud body pumping with it.
     const tr = new BarTrain(64);
     const fps = 60;
-    const beat = 60 / 124;
+    const period = 60 / 130;
     for (let n = 0; n < 40 * fps; n++) {
       const t = n / fps;
-      const sinceKick = t % beat;
-      const sinceHat = (t + beat / 2) % beat;
-      const kick = Math.exp(-sinceKick / 0.12);
-      const hat = Math.exp(-sinceHat / 0.06);
-      const body = 0.6 + 0.2 * kick + 0.05 * hat;
+      const sinceBeat = t % period;
+      const sinceDown = t % (4 * period);
+      const kick = Math.exp(-(t % 0.13) / 0.12);
+      const body = 0.6 + 0.15 * kick;
       tr.step(
-        frame(t, { bpm: 124, energy: body, bands: new Float32Array(64).fill(body), kick, hat }),
+        frame(t, {
+          bpm: 130,
+          energy: body,
+          bands: new Float32Array(64).fill(body),
+          kick,
+          beat: Math.exp(-sinceBeat / 0.2),
+          downbeat: Math.exp(-sinceDown / 0.35),
+        }),
         1 / fps,
       );
     }
-    const lv = Array.from(tr.levels)
-      .slice(8, 60)
-      .sort((a, b) => a - b);
-    const low = lv[Math.floor(lv.length * 0.25)]!;
-    const high = lv[Math.floor(lv.length * 0.9)]!;
-    expect(high).toBeGreaterThan(0.8);
-    expect(high - low).toBeGreaterThan(0.3);
-    expect(lv.filter((v) => v >= 0.8 * high).length / lv.length).toBeLessThan(0.6);
+    const lv = Array.from(tr.levels).slice(8, 60);
+    const sorted = [...lv].sort((a, b) => a - b);
+    const tallest = sorted[sorted.length - 1]!;
+    const low = sorted[Math.floor(sorted.length * 0.25)]!;
+    expect(tallest).toBeGreaterThan(0.75);
+    expect(tallest - low).toBeGreaterThan(0.3);
+    expect(lv.filter((v) => v >= 0.8 * tallest).length / lv.length).toBeLessThan(0.5);
+  });
+
+  it('a fade-out lowers the bars gently instead of a row of equal stubs', () => {
+    const tr = new BarTrain(64);
+    for (let n = 0; n < 30 * 60; n++) {
+      const t = n / 60;
+      const e = t < 20 ? 0.6 : 0.6 * Math.max(0.1, 1 - (t - 20) / 10); // 10 s fade to 0.06
+      tr.step(frame(t, { energy: e, bands: new Float32Array(64).fill(e), confident: false }), 1 / 60);
+    }
+    const tail = Array.from(tr.levels).slice(40, 64);
+    expect(tail[0]!).toBeGreaterThan(tail[tail.length - 1]!); // still declining, not flat
   });
 
   it('after the music stops the train leaves to the left and nothing new enters', () => {
@@ -133,8 +151,9 @@ describe('COLUMNS bar train (ADR-012)', () => {
     expect(b.indexOf(Math.max(...b))).toBe(a.indexOf(Math.max(...a)));
   });
 
-  it('never misses a kick shorter than a slot (slot keeps its loudest moment)', () => {
-    const tr = run(3, 60, 1.0);
-    expect(Math.max(...Array.from(tr.levels).slice(0, 64))).toBeGreaterThan(0.5);
+  it('never misses a beat shorter than a slot (slot keeps its loudest moment)', () => {
+    const lv = Array.from(run(3, 60, 1.0).levels).filter((v) => v >= 0);
+    const sorted = [...lv].sort((a, b) => a - b);
+    expect(sorted[sorted.length - 1]!).toBeGreaterThan(2 * sorted[sorted.length >> 1]!);
   });
 });

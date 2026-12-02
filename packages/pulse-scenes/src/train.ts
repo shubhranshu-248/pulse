@@ -8,7 +8,7 @@ import type { FeatureFrame } from './features';
  * - One slot = one eighth note when the beat is confident (bars line up with the music), else a
  *   calm fixed rate. The rate is smoothed and the position integrated, so the speed never jumps.
  * - A slot's height is the loudest moment inside it (a kick is never missed): the sustained body,
- *   mapped inside the song's own range (squared), plus kicks and snares on top - they stand tall,
+ *   mapped inside the song's own range (squared), plus the beat grid on top - beats stand tall,
  *   the bars between them sit low-to-mid. Silent slots (song end) stay empty. 30 ms attack on the entering bar; finished slots freeze.
  * - Deterministic: the state depends only on the frames fed in order (Studio = Live = same code).
  */
@@ -32,12 +32,13 @@ export function frameBody(f: Pick<FeatureFrame, 'energy' | 'bands'>): number {
 }
 
 /**
- * Hit of one frame, 0-1: kicks and snares when the beat is confident, plain onsets otherwise.
- * Hats are left out on purpose: in house music they land on every offbeat, so they lifted the
- * bars between the kicks and the row read as a wall again (Card 19 follow-up).
+ * Hit of one frame, 0-1: the beat grid when the beat is confident (downbeat strongest), plain
+ * onsets otherwise. Not the kick detector: on bass-heavy songs the bass line triggers it every
+ * ~0.13 s, so every slot got a hit and the row read as a wall (Card 19 round 3). Squared, so the
+ * slot after a beat keeps little of it: beat slots stand tall, the ones between sit lower.
  */
-export function frameHit(f: Pick<FeatureFrame, 'kick' | 'snare' | 'onset' | 'confident'>): number {
-  return f.confident ? Math.max(f.kick, 0.6 * f.snare) : 0.5 * f.onset;
+export function frameHit(f: Pick<FeatureFrame, 'beat' | 'downbeat' | 'onset' | 'confident'>): number {
+  return f.confident ? Math.max(0.85 * f.beat * f.beat, f.downbeat * f.downbeat) : 0.5 * f.onset;
 }
 
 /** Below this body (and with no hit) the music has stopped: the slot stays empty. */
@@ -84,13 +85,14 @@ export class BarTrain {
     const range = Math.max(MIN_RANGE, this.hi - this.lo);
     const bodyN = Math.min(1, Math.max(0, (body - this.lo) / range));
     const hit = frameHit(f);
-    // Body sits low-to-mid (squared curve), drums add up to half the height on top.
+    // Body sits low-to-mid (squared curve inside the song's range, plus a little of the absolute
+    // level so a fade-out lowers the bars gently instead of leaving equal stubs); beats on top.
     const silent = body < SILENCE && hit < 0.05;
     const shown = silent
       ? -1
       : f.confident
-        ? Math.min(1, 0.05 + 0.42 * bodyN ** 2 + 0.53 * hit)
-        : Math.min(1, 0.05 + 0.75 * bodyN ** 2 + 0.2 * hit);
+        ? Math.min(1, 0.03 + 0.12 * body + 0.38 * bodyN ** 2 + 0.47 * hit)
+        : Math.min(1, 0.03 + 0.12 * body + 0.65 * bodyN ** 2 + 0.2 * hit);
 
     const before = Math.floor(this.pos);
     this.pos += this.rate * dt;
