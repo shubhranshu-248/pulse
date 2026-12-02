@@ -8,8 +8,8 @@ import type { FeatureFrame } from './features';
  * - One slot = one eighth note when the beat is confident (bars line up with the music), else a
  *   calm fixed rate. The rate is smoothed and the position integrated, so the speed never jumps.
  * - A slot's height is the loudest moment inside it (a kick is never missed): the sustained body,
- *   mapped inside the song's own range, plus the drum hits on top - kicks and snares stand tall,
- *   the bars between them sit lower. 30 ms attack on the entering bar; finished slots freeze.
+ *   mapped inside the song's own range (squared), plus kicks and snares on top - they stand tall,
+ *   the bars between them sit low-to-mid. Silent slots (song end) stay empty. 30 ms attack on the entering bar; finished slots freeze.
  * - Deterministic: the state depends only on the frames fed in order (Studio = Live = same code).
  */
 export const TRAIN_FALLBACK_RATE = 3; // slots per second when the tempo is unsure
@@ -31,17 +31,24 @@ export function frameBody(f: Pick<FeatureFrame, 'energy' | 'bands'>): number {
   return Math.min(1, Math.max(0, 0.5 * f.energy + 0.5 * mean));
 }
 
-/** Hit of one frame, 0-1: drums when the beat is confident, plain onsets otherwise. */
-export function frameHit(f: Pick<FeatureFrame, 'kick' | 'snare' | 'hat' | 'onset' | 'confident'>): number {
-  return f.confident ? Math.max(f.kick, 0.7 * f.snare, 0.35 * f.hat) : 0.5 * f.onset;
+/**
+ * Hit of one frame, 0-1: kicks and snares when the beat is confident, plain onsets otherwise.
+ * Hats are left out on purpose: in house music they land on every offbeat, so they lifted the
+ * bars between the kicks and the row read as a wall again (Card 19 follow-up).
+ */
+export function frameHit(f: Pick<FeatureFrame, 'kick' | 'snare' | 'onset' | 'confident'>): number {
+  return f.confident ? Math.max(f.kick, 0.6 * f.snare) : 0.5 * f.onset;
 }
+
+/** Below this body (and with no hit) the music has stopped: the slot stays empty. */
+export const SILENCE = 0.02;
 
 export class BarTrain {
   /** levels[0] = oldest (left) ... levels[bars] = the entering bar (right). 0-1. */
   readonly levels: Float32Array;
   private pos = 0;
   private rate = TRAIN_FALLBACK_RATE;
-  private slotMax = 0;
+  private slotMax = -1;
   private cur = 0;
   private lo = 0;
   private hi = 0.5;
@@ -73,13 +80,17 @@ export class BarTrain {
     const fast = 1 - Math.exp(-dt / 0.4);
     this.hi += (body - this.hi) * (body > this.hi ? fast : 1 - Math.exp(-dt / 8));
     // The floor rises very slowly, so a long loud chorus keeps its height instead of sinking.
-    this.lo += (body - this.lo) * (body < this.lo ? fast : 1 - Math.exp(-dt / 30));
+    this.lo += (body - this.lo) * (body < this.lo ? fast : 1 - Math.exp(-dt / 12));
     const range = Math.max(MIN_RANGE, this.hi - this.lo);
     const bodyN = Math.min(1, Math.max(0, (body - this.lo) / range));
     const hit = frameHit(f);
-    const shown = f.confident
-      ? Math.min(1, 0.06 + 0.52 * bodyN ** 1.6 + 0.42 * hit)
-      : Math.min(1, 0.06 + 0.78 * bodyN ** 1.6 + 0.16 * hit);
+    // Body sits low-to-mid (squared curve), drums add up to half the height on top.
+    const silent = body < SILENCE && hit < 0.05;
+    const shown = silent
+      ? -1
+      : f.confident
+        ? Math.min(1, 0.05 + 0.42 * bodyN ** 2 + 0.53 * hit)
+        : Math.min(1, 0.05 + 0.75 * bodyN ** 2 + 0.2 * hit);
 
     const before = Math.floor(this.pos);
     this.pos += this.rate * dt;
@@ -88,11 +99,18 @@ export class BarTrain {
       // Freeze the finished slot, shift the row left; slots skipped by a long frame repeat it.
       const n = Math.min(crossed, this.bars + 1);
       this.levels.copyWithin(0, n);
-      for (let i = this.bars + 1 - n; i < this.bars; i++) this.levels[i] = this.cur;
-      this.slotMax = 0;
+      const frozen = this.slotMax < 0 ? -1 : this.cur;
+      for (let i = this.bars + 1 - n; i < this.bars; i++) this.levels[i] = frozen;
+      this.slotMax = -1;
       this.cur = 0;
     }
     this.slotMax = Math.max(this.slotMax, shown);
+    if (this.slotMax < 0) {
+      // Nothing audible in this slot yet (song end, silence): draw nothing.
+      this.cur = 0;
+      this.levels[this.bars] = -1;
+      return;
+    }
     this.cur += (this.slotMax - this.cur) * (1 - Math.exp(-dt / 0.03));
     this.levels[this.bars] = this.cur;
   }

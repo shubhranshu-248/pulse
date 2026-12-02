@@ -49,28 +49,57 @@ describe('COLUMNS bar train (ADR-012)', () => {
     expect(frameBody(frame(0, { energy: 0 }))).toBe(0);
     expect(frameBody(frame(0, { energy: 1, bands: new Float32Array(64).fill(1) }))).toBe(1);
     expect(frameHit(frame(0, { kick: 1 }))).toBe(1);
-    expect(frameHit(frame(0, { snare: 1 }))).toBeCloseTo(0.7, 6);
+    expect(frameHit(frame(0, { snare: 1 }))).toBeCloseTo(0.6, 6);
+    expect(frameHit(frame(0, { hat: 1 }))).toBe(0); // offbeat hats must not lift every bar
     expect(frameHit(frame(0, { kick: 1, confident: false }))).toBe(0);
   });
 
-  it('a skyline, not a wall: in a steady loud loop the kick slots stand clearly taller', () => {
-    // 120 BPM, kick on every beat (= every 2nd slot), constant loud body.
+  it('a skyline, not a wall: house loop (kick on beats, hats on offbeats) - kicks stand tall', () => {
+    // 124 BPM, 8 slots per 4 beats: kick on every beat, open hat on every offbeat, loud body
+    // that also swells on the kick (like a real mix), 40 s in.
     const tr = new BarTrain(64);
     const fps = 60;
-    let lastKick = -Infinity;
-    for (let n = 0; n < 30 * fps; n++) {
+    const beat = 60 / 124;
+    for (let n = 0; n < 40 * fps; n++) {
       const t = n / fps;
-      if (Math.floor(t * 2) !== Math.floor((t - 1 / fps) * 2)) lastKick = t;
-      const kick = Math.exp(-(t - lastKick) / 0.12);
-      tr.step(frame(t, { energy: 0.8, bands: new Float32Array(64).fill(0.7), kick }), 1 / fps);
+      const sinceKick = t % beat;
+      const sinceHat = (t + beat / 2) % beat;
+      const kick = Math.exp(-sinceKick / 0.12);
+      const hat = Math.exp(-sinceHat / 0.06);
+      const body = 0.6 + 0.2 * kick + 0.05 * hat;
+      tr.step(
+        frame(t, { bpm: 124, energy: body, bands: new Float32Array(64).fill(body), kick, hat }),
+        1 / fps,
+      );
     }
     const lv = Array.from(tr.levels)
-      .slice(10, 60)
+      .slice(8, 60)
       .sort((a, b) => a - b);
     const low = lv[Math.floor(lv.length * 0.25)]!;
     const high = lv[Math.floor(lv.length * 0.9)]!;
-    expect(high - low).toBeGreaterThan(0.25);
-    expect(low).toBeLessThan(0.75); // the bars between kicks do not sit at the top
+    expect(high).toBeGreaterThan(0.8);
+    expect(high - low).toBeGreaterThan(0.3);
+    expect(lv.filter((v) => v >= 0.8 * high).length / lv.length).toBeLessThan(0.6);
+  });
+
+  it('after the music stops the train leaves to the left and nothing new enters', () => {
+    const tr = new BarTrain(64);
+    for (let n = 0; n < 20 * 60; n++) {
+      const t = n / 60;
+      const loud = t < 10;
+      tr.step(frame(t, { energy: loud ? 0.7 : 0, bands: new Float32Array(64).fill(loud ? 0.6 : 0) }), 1 / 60);
+    }
+    // 10 s of silence at 4 slots/s = 40 empty slots at the right.
+    expect(
+      Array.from(tr.levels)
+        .slice(26)
+        .every((v) => v === -1),
+    ).toBe(true);
+    expect(
+      Array.from(tr.levels)
+        .slice(0, 20)
+        .some((v) => v > 0),
+    ).toBe(true);
   });
 
   it('slots the train has not reached yet stay empty (-1, drawn as nothing)', () => {
