@@ -5,12 +5,67 @@ import type { EncoderReport } from '../../../shared/studio';
 import { Icon } from '../components/Icon';
 import { GPU_PREFERENCE } from '../store';
 import { runStudioRender, type StudioProgress, type StudioResult } from '../studio/job';
+import { ledgerRows, type LedgerRow } from '../studio/production';
 
 const SIZES = { '4K': [3840, 2160], '1080p': [1920, 1080] } as const;
 type SizeName = keyof typeof SIZES;
 
 const mmss = (s: number): string =>
   Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '-';
+
+/** Licence ledger (read-only, R4): every track and the platforms it may go to. */
+function Ledger() {
+  const [data, setData] = useState<{ path: string; rows: LedgerRow[]; error: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void ledgerRows(window.pulse.studio).then((x) => {
+      if (live) setData(x);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const tag = (ok: boolean, label: string, why: string[]) => (
+    <span className={`tag ${ok ? 'ok' : 'err'}`} title={ok ? `${label}: allowed` : why.join('\n')}>
+      {label}
+    </span>
+  );
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3>Licence ledger</h3>
+        <span className="grow" />
+        <span className="muted small">read-only</span>
+      </div>
+      {!data ? (
+        <p className="muted small pad">Reading the ledger…</p>
+      ) : data.error ? (
+        <ul className="problems">
+          <li>{data.error}</li>
+        </ul>
+      ) : (
+        <dl className="kv">
+          {data.rows.map((r) => (
+            <div key={r.id} className="kv-row" title={[...r.problems, ...r.warnings].join('\n')}>
+              <dt>
+                {r.title} <span className="muted">· {r.artist}</span>
+              </dt>
+              <dd className="row-gap">
+                {tag(r.youtube, 'YouTube', r.problems)}
+                {tag(r.shorts, 'Shorts', r.problems)}
+                {tag(r.instagram, 'Reels', r.problems)}
+              </dd>
+            </div>
+          ))}
+          {data.rows.length === 0 && <p className="muted small pad">No tracks yet.</p>}
+        </dl>
+      )}
+      <p className="muted small pad path" title={data?.path}>
+        {data?.path}
+      </p>
+    </div>
+  );
+}
 
 function Encoders() {
   const [r, setR] = useState<EncoderReport | null>(null);
@@ -285,12 +340,13 @@ export function Studio() {
             </>
           )}
           <p className="muted small">
-            Test renders carry no licence-ledger entry and must not be uploaded publicly. The ledger, art
-            director and render queue arrive in P5.
+            Test renders carry no licence-ledger entry and must not be uploaded publicly. Channel videos come
+            from the batch queue (--propose, then --batch), which checks the ledger first.
           </p>
         </div>
       </div>
       <Encoders />
+      <Ledger />
     </div>
   );
 }

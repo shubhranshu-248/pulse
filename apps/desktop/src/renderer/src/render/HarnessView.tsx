@@ -5,6 +5,7 @@ import { TIERS, acquireGpu, type Tier } from '@pulse/render';
 import { AVAILABLE_SCENES, type SceneId } from '@pulse/scenes';
 import { runBenchmark, runSceneTest } from './harness';
 import { runStudioRender, runSyncTest, type StudioResult } from '../studio/job';
+import { runBatch, runPropose } from '../studio/production';
 
 function studioSummary(r: StudioResult): string {
   const s = r.sync
@@ -48,6 +49,18 @@ export function HarnessView() {
             setLine(
               `${p.line} ${Math.round(p.fraction * 100)} %${p.etaSec !== undefined && Number.isFinite(p.etaSec) ? ` · ${Math.ceil(p.etaSec / 60)} min left` : ''}`,
             );
+          if (st.mode === 'propose') {
+            const p = await runPropose(device, api.studio, progress);
+            await api.harnessDone(`${p.line} gpu="${gpu}"`, p.ok);
+            return;
+          }
+          if (st.mode === 'batch') {
+            const b = await runBatch(device, gpu, api.studio, progress);
+            await api.studio.write('batch-report.json', JSON.stringify(b, null, 1));
+            const lines = b.results.map((x) => `${x.job}:${x.output}=${x.status}(${x.detail})`).join(' ');
+            await api.harnessDone(`${b.line} ${lines}`, b.ok);
+            return;
+          }
           const r =
             st.mode === 'sync-test'
               ? await runSyncTest(device, gpu, api.studio, st, progress)

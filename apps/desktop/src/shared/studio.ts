@@ -41,7 +41,9 @@ export interface SyncCapture {
 
 /** Command-line Studio job (Card 19): --studio-render / --sync-test / --encoders. */
 export interface StudioArgs {
-  mode: 'studio-render' | 'sync-test' | 'encoders';
+  /** propose / batch (P5): read the queue.json at `queue`; the render folder is its folder. */
+  mode: 'studio-render' | 'sync-test' | 'encoders' | 'propose' | 'batch';
+  queue: string | null;
   song: string | null;
   scene: string;
   seed: number;
@@ -52,6 +54,8 @@ export interface StudioArgs {
   supersamples: number;
   /** Render only the first N seconds (0 = the whole song). */
   seconds: number;
+  /** --sync-test --from=<s>: test an excerpt starting at s (the Short's audio seek). */
+  from: number;
 }
 
 /** Normalise sync-square levels to 0 (off) .. 1 (on) using robust low / high percentiles. */
@@ -87,6 +91,19 @@ export type BeginJob = Omit<EncodeJob, 'out' | 'audio'> & {
   audio?: string | null;
 };
 
+/** The licence ledger as the main process read it (read-only; the renderer parses + checks it). */
+export interface LedgerFile {
+  path: string;
+  json: string | null;
+  error: string | null;
+}
+
+export interface FileInfo {
+  name: string;
+  bytes: number;
+  sha256: string;
+}
+
 /** window.pulse.studio (preload bridge). */
 export interface StudioApi {
   args(): Promise<StudioArgs | null>;
@@ -105,4 +122,20 @@ export interface StudioApi {
   write(name: string, data: Uint8Array | string): Promise<string>;
   commit(): Promise<string>;
   reveal(file: string): Promise<void>;
+  /** P5 production. */
+  ledger(): Promise<LedgerFile>;
+  queueRead(): Promise<string>;
+  queueWrite(json: string): Promise<void>;
+  /** A text file in the render folder (plain name), or null. */
+  read(name: string): Promise<string | null>;
+  exists(name: string): Promise<FileInfo | null>;
+  thumbnail(master: string, t: number, outName: string): Promise<FileInfo>;
+  mixAudio(songs: string[], crossfadeSec: number, outName: string): Promise<FileInfo>;
+  concat(
+    segments: string[],
+    audioName: string,
+    frames: number,
+    fps: number,
+    outName: string,
+  ): Promise<StudioFinish>;
 }

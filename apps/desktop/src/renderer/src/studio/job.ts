@@ -117,7 +117,7 @@ export function analyseInWorker(
 }
 
 /** x2bgr10le bytes -> a sparse 0-1 RGBA sample for the flash detector. */
-function flashSample(bytes: Uint8Array, w: number, h: number): FrameLight {
+export function flashSample(bytes: Uint8Array, w: number, h: number): FrameLight {
   const sw = Math.floor(w / FLASH_STEP);
   const sh = Math.floor(h / FLASH_STEP);
   const rgba = new Float32Array(sw * sh * 4);
@@ -148,7 +148,9 @@ interface LoopSpec {
   encoder: EncoderName;
   bitrateK: number;
   outName: string;
-  audio: { audio: string } | { audioName: string };
+  audio: ({ audio: string } | { audioName: string }) & {
+    audioWindow?: { start: number; fadeInSec: number; fadeOutSec: number };
+  };
   step(t: number): Partial<PostParams>;
   onProgress(p: StudioProgress): void;
   shouldStop(): boolean;
@@ -209,7 +211,7 @@ async function renderLoop(s: LoopSpec): Promise<{ flash: FrameLight[]; renderSec
   return { flash, renderSec: (performance.now() - t0) / 1000, file };
 }
 
-async function checkBanding(api: StudioApi, name: string, times: number[], w: number, h: number) {
+export async function checkBanding(api: StudioApi, name: string, times: number[], w: number, h: number) {
   const grey = await api.grabGrey(name, times, w, h);
   const frames = grey.map((g) => bandingReport(g, w, h));
   const worst = frames.reduce<BandingReport | null>(
@@ -219,7 +221,7 @@ async function checkBanding(api: StudioApi, name: string, times: number[], w: nu
   return { worst, frames };
 }
 
-const stamp = (): string =>
+export const stamp = (): string =>
   new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
 
 /** Studio render of a real song (8.3): one decode -> analysis -> frame-exact render -> encode -> verify. */
@@ -370,23 +372,29 @@ export async function runSyncTest(
     codec: Codec | 'auto';
     supersamples: number;
     seconds: number;
+    /**
+     * Excerpt test (P5 Shorts): render song time [from, from + seconds) with the audio taken
+     * through the same input seek the Short uses. 0 = from the start (P4 test).
+     */
+    from?: number;
   },
   onProgress: (p: StudioProgress) => void,
 ): Promise<StudioResult> {
   const encoder = chooseEncoder(await api.encoders(), o.codec);
   const seconds = o.seconds > 0 ? o.seconds : 10;
-  const clicks = clickTimes(seconds);
+  const from = Math.max(0, o.from ?? 0);
+  const clicks = clickTimes(from + seconds);
   const sr = 48000;
-  const wavName = `sync-clicks-${seconds}s.wav`;
-  await api.write(wavName, wavBytes(synthClickTrack(clicks, seconds, sr), sr));
+  const wavName = `sync-clicks-${from + seconds}s.wav`;
+  await api.write(wavName, wavBytes(synthClickTrack(clicks, from + seconds, sr), sr));
   const core = new RenderCore(device);
   core.setTemporalAA(false);
   const scene = new SyncScene(device, clicks);
   core.configure(o.width, o.height, 'ultra', scene);
   const frames = Math.floor(seconds * o.fps);
-  const base = `sync-${o.height}p${o.fps}-${codecOf(encoder)}-${stamp()}`;
+  const base = `sync-${o.height}p${o.fps}-${codecOf(encoder)}${from > 0 ? `-from${from}` : ''}-${stamp()}`;
   const step = (t: number): Partial<PostParams> => {
-    scene.update(t);
+    scene.update(t + from);
     return { ...DEFAULT_POST, ...scene.post(), ditherBits: 10 };
   };
   let loop;
@@ -405,7 +413,10 @@ export async function runSyncTest(
       encoder,
       bitrateK: masterBitrate(o.width, o.height, o.fps, codecOf(encoder)),
       outName: `${base}.mp4`,
-      audio: { audioName: wavName },
+      audio: {
+        audioName: wavName,
+        ...(from > 0 ? { audioWindow: { start: from, fadeInSec: 0, fadeOutSec: 0 } } : {}),
+      },
       step,
       onProgress,
       shouldStop: () => false,
@@ -426,8 +437,9 @@ export async function runSyncTest(
     problems.push(
       `sync: max ${sync.maxAbsErrorMs.toFixed(1)} ms (${sync.maxAbsErrorFrames.toFixed(2)} frames), missing ${sync.missing}, extra ${sync.extra}`,
     );
-  if (heard.length !== clicks.length)
-    problems.push(`heard ${heard.length} of ${clicks.length} clicks in the decoded audio`);
+  const expected = clicks.filter((c) => c >= from && c < from + seconds - 0.05).length;
+  if (heard.length !== expected)
+    problems.push(`heard ${heard.length} of ${expected} clicks in the decoded audio`);
   const result: StudioResult = {
     ok: problems.length === 0,
     file: fin.file,
