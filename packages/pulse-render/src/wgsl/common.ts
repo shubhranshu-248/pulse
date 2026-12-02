@@ -12,21 +12,30 @@ struct VsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 
 /**
  * Film grain shared by Live (composite) and Studio (pack) - the same look on both paths (P2).
- * Two layers: fine 1 px grain + a coarser 2 px layer, which survives HEVC/AV1 encoding where
- * 1 px noise is flattened (Card 19: dark radial glows banded after encode). Shadows keep at least
- * 85 % of the amplitude, so dark gradients carry >= 1 8-bit level of noise and never show rings
- * (O5). Seeded by the frame number: deterministic (R19).
+ *
+ * Integer PCG hash on whole pixel coordinates + the frame number (Card 19): the old float hash
+ * fed values ~1e7 into f32 and stopped varying along y after a few hundred frames, turning the
+ * grain into vertical stripes that read as banding. Integer maths is also bit-exact on every GPU
+ * (O6, R19).
+ *
+ * Two layers: a fine 1 px layer that changes every frame (the film feel) and a coarser 2 px layer
+ * that stays put, so where the encoder copies a dark block from the previous frame the copy is
+ * still correct and no flat patch appears. Shadows keep at least 85 % of the amplitude, so dark
+ * gradients always carry >= 1 8-bit level of noise (O5).
  */
 export const GRAIN_WGSL = /* wgsl */ `
-fn grainHash(p: vec2f) -> f32 {
-  var q = fract(p * vec2f(443.897, 441.423));
-  q += dot(q, q.yx + 19.19);
-  return fract((q.x + q.y) * q.x);
+fn pcg(v: u32) -> u32 {
+  let s = v * 747796405u + 2891336453u;
+  let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn grainHash(p: vec2u, seed: u32) -> f32 {
+  return f32(pcg(p.x ^ pcg(p.y ^ pcg(seed)))) * (1.0 / 4294967296.0);
 }
 fn filmGrain(px: vec2f, frame: f32, o: vec3f, amp: f32) -> vec3f {
-  let seed = vec2f(frame * 17.0, frame * 29.0);
-  let fine = grainHash(px + seed) - 0.5;
-  let coarse = grainHash(floor(px * 0.5) + seed * 1.37 + vec2f(91.0, 7.0)) - 0.5;
+  let ip = vec2u(max(px, vec2f(0.0)));
+  let fine = grainHash(ip, u32(max(frame, 0.0)) * 2u + 1u) - 0.5;
+  let coarse = grainHash(ip / 2u, 0u) - 0.5;
   let w = max(0.85, 0.4 + 0.6 * dot(o, vec3f(0.3333)));
   return o + (0.65 * fine + 0.75 * coarse) * amp * w;
 }
