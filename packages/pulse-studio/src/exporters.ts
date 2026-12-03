@@ -187,8 +187,6 @@ export function chapterLines(ch: readonly Chapter[]): string[] {
   return ch.map((c) => `${timestamp(c.start)} ${c.title}`);
 }
 
-export const PULSE_REPO_URL = 'https://github.com/shubhranshu-248/pulse';
-
 export interface DescriptionInput {
   /** One entry per track in order (one for a song, 10-15 for a mix). */
   tracks: { entry: LedgerEntry; start?: number }[];
@@ -221,7 +219,6 @@ export function description(d: DescriptionInput): string {
   }
   if (d.tracks.length === 1) out.push('');
   out.push('visuals: PULSE, an open-source music visualiser that listens for the beat.');
-  out.push(PULSE_REPO_URL);
   out.push('');
   out.push('visible sound - music, made visible');
   return (

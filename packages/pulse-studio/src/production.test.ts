@@ -342,7 +342,7 @@ describe('chapters + description', () => {
     expect(ch.length === 0 || ch.length >= 3).toBe(true);
     expect(chapters(song({ sections: [{ start: 0, end: 240, label: 'A', energy: 0.5 }] }))).toEqual([]);
   });
-  it('copies the credit verbatim and links PULSE', () => {
+  it('copies the credit verbatim and carries no external link (owner, 3 Dec 2026)', () => {
     const credit = 'Song: Night Drive - Some Artist [NCS Release]\nMusic provided by NoCopyrightSounds';
     const d = description({
       kind: 'main',
@@ -351,7 +351,8 @@ describe('chapters + description', () => {
     });
     expect(d).toContain(credit);
     expect(d).toContain('0:00 intro');
-    expect(d).toContain('github.com/shubhranshu-248/pulse');
+    expect(d).not.toMatch(/https?:\/\//);
+    expect(d).toContain('visuals: PULSE');
     expect(d.endsWith('\n')).toBe(true);
     expect(d).not.toMatch(/\n{3,}/);
   });
