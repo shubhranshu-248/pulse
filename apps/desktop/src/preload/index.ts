@@ -44,6 +44,23 @@ const api = {
       ipcRenderer.invoke('studio:write', name, data),
     commit: (): Promise<string> => ipcRenderer.invoke('studio:commit'),
     reveal: (file: string): Promise<void> => ipcRenderer.invoke('studio:reveal', file),
+    ledger: (): ReturnType<StudioApi['ledger']> => ipcRenderer.invoke('studio:ledger'),
+    queueRead: (): Promise<string> => ipcRenderer.invoke('studio:queue-read'),
+    queueWrite: (json: string): Promise<void> => ipcRenderer.invoke('studio:queue-write', json),
+    read: (name: string): Promise<string | null> => ipcRenderer.invoke('studio:read', name),
+    exists: (name: string): ReturnType<StudioApi['exists']> => ipcRenderer.invoke('studio:exists', name),
+    thumbnail: (master: string, t: number, outName: string): ReturnType<StudioApi['thumbnail']> =>
+      ipcRenderer.invoke('studio:thumbnail', master, t, outName),
+    mixAudio: (songs: string[], xf: number, outName: string): ReturnType<StudioApi['mixAudio']> =>
+      ipcRenderer.invoke('studio:mix-audio', songs, xf, outName),
+    concat: (
+      segments: string[],
+      audioName: string,
+      frames: number,
+      fps: number,
+      outName: string,
+    ): ReturnType<StudioApi['concat']> =>
+      ipcRenderer.invoke('studio:concat', segments, audioName, frames, fps, outName),
   } satisfies StudioApi,
   /** Stage mode: displays, projector output window. */
   displays: (): Promise<DisplayInfo[]> => ipcRenderer.invoke('pulse:displays'),

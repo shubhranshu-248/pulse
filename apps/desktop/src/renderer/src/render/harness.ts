@@ -37,7 +37,7 @@ export function halfToRgba8(half: Uint16Array): Uint8ClampedArray {
   return out;
 }
 
-async function png(rgba: Uint8ClampedArray, w: number, h: number): Promise<Uint8Array> {
+export async function png(rgba: Uint8ClampedArray, w: number, h: number): Promise<Uint8Array> {
   const c = new OffscreenCanvas(w, h);
   const g = c.getContext('2d');
   if (!g) throw new Error('no 2d context');

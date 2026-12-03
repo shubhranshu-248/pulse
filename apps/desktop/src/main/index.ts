@@ -6,7 +6,7 @@ import { judgeProbe } from '../shared/probe';
 import { parseList, parseSize, safeName, type HarnessArgs } from '../shared/harness';
 import { ALLOWED_PERMISSIONS, parseSeek, type XrayArgs } from '../shared/xray';
 import { APP_ORIGIN, registerAppScheme, serveRenderer } from './protocol';
-import { allowSong, registerStudioIpc, setOutDir } from './studio';
+import { allowOutDir, allowSong, registerStudioIpc, setOutDir, useQueue } from './studio';
 import type { StudioArgs } from '../shared/studio';
 
 // Cold-start breakdown (Section 12 budget < 3 s): every mark is ms since the process started.
@@ -55,19 +55,29 @@ const HARNESS_OUT = flag('out');
 // Studio (P4, Card 19): --studio-render=<song> [--scene --seed --size --fps --codec --supersamples
 // --seconds], --sync-test [--size --fps --codec], --encoders (self-test only). Writes into --out.
 const STUDIO_RENDER = flag('studio-render');
+// P5 (Card 22): --propose=<queue.json> (analysis + 3 proposals + preview stills) and
+// --batch=<queue.json> (render the chosen treatments, resumable). Output goes next to queue.json.
+const PROPOSE = flag('propose');
+const BATCH = flag('batch');
+const QUEUE = BATCH || PROPOSE || null;
 const STUDIO_MODE: StudioArgs['mode'] | null =
-  STUDIO_RENDER !== undefined
-    ? 'studio-render'
-    : flag('sync-test') !== undefined
-      ? 'sync-test'
-      : flag('encoders') !== undefined
-        ? 'encoders'
-        : null;
+  BATCH !== undefined
+    ? 'batch'
+    : PROPOSE !== undefined
+      ? 'propose'
+      : STUDIO_RENDER !== undefined
+        ? 'studio-render'
+        : flag('sync-test') !== undefined
+          ? 'sync-test'
+          : flag('encoders') !== undefined
+            ? 'encoders'
+            : null;
 const [sW, sH] = parseSize(flag('size'), [3840, 2160]);
 const codecFlag = flag('codec');
 const STUDIO: StudioArgs | null = STUDIO_MODE
   ? {
       mode: STUDIO_MODE,
+      queue: QUEUE,
       song: STUDIO_RENDER ? STUDIO_RENDER : null,
       scene: (flag('scene') ?? 'DRIFT').toUpperCase(),
       seed: Number(flag('seed') ?? 1),
@@ -77,10 +87,17 @@ const STUDIO: StudioArgs | null = STUDIO_MODE
       codec: codecFlag === 'hevc' || codecFlag === 'av1' ? codecFlag : 'auto',
       supersamples: Number(flag('supersamples') ?? 8),
       seconds: Number(flag('seconds') ?? (STUDIO_MODE === 'sync-test' ? 10 : 0)),
+      from: Number(flag('from') ?? 0),
     }
   : null;
 if (STUDIO?.song) allowSong(STUDIO.song);
-if (STUDIO) setOutDir(HARNESS_OUT ?? join(process.cwd(), 'pulse-render-out'));
+if (STUDIO && QUEUE) useQueue(QUEUE);
+else if (STUDIO) {
+  const out = HARNESS_OUT ?? join(process.cwd(), 'pulse-render-out');
+  allowOutDir(out);
+  setOutDir(out);
+}
+if (HARNESS_OUT) allowOutDir(HARNESS_OUT);
 const [hW, hH] = parseSize(flag('size'), [1920, 1080]);
 const HARNESS: HarnessArgs = {
   mode: STUDIO
@@ -330,7 +347,7 @@ ipcMain.handle('pulse:close-output', () => {
 
 ipcMain.handle('pulse:harness-args', (): HarnessArgs => HARNESS);
 ipcMain.handle('pulse:studio-args', (): StudioArgs | null => STUDIO);
-registerStudioIpc(() => HARNESS_OUT);
+registerStudioIpc(() => HARNESS_OUT, flag('ledger'));
 
 ipcMain.handle('pulse:harness-write', (_e, name: string, data: Uint8Array | string) => {
   const safe = safeName(name);

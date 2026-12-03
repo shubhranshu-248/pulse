@@ -162,6 +162,11 @@ export interface EncodeJob {
   /** Total frames - the audio is cut at exactly frames / fps. */
   frames: number;
   out: string;
+  /**
+   * Short / excerpt (P5): take the audio from `start` seconds (input seek - FFmpeg decodes and
+   * drops samples before it, sample-accurate), with fades in and out at the window edges.
+   */
+  audioWindow?: { start: number; fadeInSec: number; fadeOutSec: number };
 }
 
 /**
@@ -171,12 +176,21 @@ export interface EncodeJob {
  */
 export function encodeArgs(j: EncodeJob): string[] {
   const args = ['-hide_banner', '-loglevel', 'error', '-y', ...rawInputArgs(j.width, j.height, j.fps)];
-  if (j.audio) args.push('-i', j.audio);
+  if (j.audio) {
+    if (j.audioWindow && j.audioWindow.start > 0) args.push('-ss', j.audioWindow.start.toFixed(6));
+    args.push('-i', j.audio);
+  }
   args.push(...colourArgs(j.encoder), ...encoderArgs(j.encoder, j.bitrateK, j.fps));
   if (j.encoder.startsWith('hevc')) args.push('-tag:v', 'hvc1');
   args.push('-map', '0:v:0');
   if (j.audio) {
-    args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-af', 'aresample=first_pts=0');
+    const dur = j.frames / j.fps;
+    const w = j.audioWindow;
+    const af = ['aresample=first_pts=0'];
+    if (w && w.fadeInSec > 0) af.push(`afade=t=in:st=0:d=${w.fadeInSec}`);
+    if (w && w.fadeOutSec > 0)
+      af.push(`afade=t=out:st=${Math.max(0, dur - w.fadeOutSec).toFixed(6)}:d=${w.fadeOutSec}`);
+    args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-af', af.join(','));
   }
   args.push('-t', (j.frames / j.fps).toFixed(6), '-movflags', '+faststart', j.out);
   return args;

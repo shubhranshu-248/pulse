@@ -6,19 +6,39 @@
  */
 import { createHash } from 'node:crypto';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { app, dialog, ipcMain } from 'electron';
 import {
   candidates,
+  concatList,
+  concatMuxArgs,
   decodeArgs,
   encodeArgs,
+  mixAudioArgs,
+  parseQueue,
+  thumbnailArgs,
   parseEncoderList,
   selfTestArgs,
   type EncodeJob,
 } from '@pulse/studio';
 import { safeName } from '../shared/harness';
-import type { EncoderTest, PreparedSong, StudioFinish, SyncCapture } from '../shared/studio';
+import type {
+  EncoderTest,
+  FileInfo,
+  LedgerFile,
+  PreparedSong,
+  StudioFinish,
+  SyncCapture,
+} from '../shared/studio';
 
 /** FFmpeg binary: $PULSE_FFMPEG, then the repo's fetched LGPL build (tools/ffmpeg/bin), then PATH. */
 export function ffmpegPath(): string {
@@ -135,10 +155,17 @@ let enc: {
   failed: Error | null;
 } | null = null;
 let outDir: string | null = null;
+/** Folders the renderer may switch to: the default, --out / the queue folder, dialog picks (P4 review 1). */
+const allowedOut = new Set<string>();
+export function allowOutDir(dir: string): void {
+  allowedOut.add(resolve(dir));
+}
 
 export function setOutDir(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  outDir = resolve(dir);
+  const d = resolve(dir);
+  if (!allowedOut.has(d)) throw new Error('that render folder was not chosen by the user');
+  mkdirSync(d, { recursive: true });
+  outDir = d;
 }
 
 /** Only plain names inside the chosen output folder (no paths from the renderer). */
@@ -319,8 +346,120 @@ export function writeOut(name: string, data: Uint8Array | string): string {
   return f;
 }
 
+// ---- P5 production: ledger (read-only), queue, thumbnails, mixes ---------------------------------
+
+/** The licence ledger: --ledger=<file>, else claude-outputs/channel/licence-ledger.json above the repo. */
+export function ledgerPath(flagPath: string | undefined): string {
+  if (flagPath) return resolve(flagPath);
+  for (const base of [app.getAppPath(), process.cwd()])
+    for (const up of ['../../../claude-outputs', '../../claude-outputs', '../claude-outputs']) {
+      const p = resolve(base, up, 'channel', 'licence-ledger.json');
+      if (existsSync(p)) return p;
+    }
+  return resolve(process.cwd(), 'licence-ledger.json');
+}
+
+/** Read-only: the app never writes the ledger (claude-outputs is the source of truth). */
+export function readLedger(path: string): LedgerFile {
+  try {
+    return { path, json: readFileSync(path, 'utf8'), error: null };
+  } catch (e) {
+    return { path, json: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+let queuePath: string | null = null;
+/** --batch / --propose: the queue file is fixed at launch; its songs become openable. */
+export function useQueue(file: string): void {
+  const q = parseQueue(readFileSync(file, 'utf8'));
+  queuePath = resolve(file);
+  for (const j of q.jobs) {
+    if (j.kind === 'song') allowSong(j.song);
+    else for (const t of j.tracks) allowSong(t.song);
+  }
+  allowOutDir(dirname(queuePath));
+  setOutDir(dirname(queuePath));
+}
+
+async function fileInfo(file: string): Promise<FileInfo> {
+  return { name: basename(file), bytes: statSync(file).size, sha256: await sha256File(file) };
+}
+
+/** Thumbnail from the master at t (JPEG; YouTube limit 2 MB - retried at lower quality). */
+export async function thumbnail(master: string, t: number, outName: string): Promise<FileInfo> {
+  const src = outFile(master);
+  const out = outFile(outName);
+  for (const q of [2, 3, 5]) {
+    await run(thumbnailArgs(src, t, out, q));
+    if (statSync(out).size < 2_000_000) break;
+  }
+  return fileInfo(out);
+}
+
+export async function mixAudio(songs: string[], crossfadeSec: number, outName: string): Promise<FileInfo> {
+  const out = outFile(outName);
+  await run(mixAudioArgs(songs.map(checkSong), crossfadeSec, out));
+  return fileInfo(out);
+}
+
+export async function concatSegments(
+  segments: string[],
+  audioName: string,
+  frames: number,
+  fps: number,
+  outName: string,
+): Promise<StudioFinish> {
+  const t0 = performance.now();
+  const files = segments.map(outFile);
+  for (const f of files) if (!existsSync(f)) throw new Error(`segment missing: ${basename(f)}`);
+  const list = outFile(`${safeName(outName) ?? 'mix'}.concat.txt`);
+  writeFileSync(list, concatList(files.map((f) => basename(f))));
+  const out = outFile(outName);
+  await run(concatMuxArgs(list, outFile(audioName), frames, fps, out));
+  const info = await fileInfo(out);
+  return {
+    file: out,
+    name: info.name,
+    bytes: info.bytes,
+    sha256: info.sha256,
+    encodeSec: (performance.now() - t0) / 1000,
+  };
+}
+
 /** IPC for the Studio workspace and the --studio-render / --sync-test harness. */
-export function registerStudioIpc(defaultOut: () => string | undefined): void {
+export function registerStudioIpc(defaultOut: () => string | undefined, ledgerFlag?: string): void {
+  const ledger = ledgerPath(ledgerFlag);
+  ipcMain.handle('studio:ledger', () => readLedger(ledger));
+  ipcMain.handle('studio:queue-read', () => {
+    if (!queuePath) throw new Error('no queue (start with --batch or --propose)');
+    return readFileSync(queuePath, 'utf8');
+  });
+  ipcMain.handle('studio:queue-write', (_e, json: string) => {
+    if (!queuePath) throw new Error('no queue');
+    const q = parseQueue(json); // never write an invalid queue
+    writeFileSync(`${queuePath}.tmp`, JSON.stringify(q, null, 1));
+    // Write a temp file, then rename over queue.json: a crash never leaves half a queue.
+    renameSync(`${queuePath}.tmp`, queuePath);
+  });
+  ipcMain.handle('studio:read', (_e, name: string) => {
+    const f = outFile(name);
+    return existsSync(f) ? readFileSync(f, 'utf8') : null;
+  });
+  ipcMain.handle('studio:exists', async (_e, name: string) => {
+    const f = outFile(name);
+    return existsSync(f) ? fileInfo(f) : null;
+  });
+  ipcMain.handle('studio:thumbnail', (_e, master: string, t: number, outName: string) =>
+    thumbnail(master, t, outName),
+  );
+  ipcMain.handle('studio:mix-audio', (_e, songs: string[], xf: number, outName: string) =>
+    mixAudio(songs, xf, outName),
+  );
+  ipcMain.handle(
+    'studio:concat',
+    (_e, segments: string[], audioName: string, frames: number, fps: number, outName: string) =>
+      concatSegments(segments, audioName, frames, fps, outName),
+  );
   ipcMain.handle('studio:encoders', (_e, force: boolean) => selfTest(force));
   ipcMain.handle('studio:pick-song', async () => {
     const r = await dialog.showOpenDialog({
@@ -337,9 +476,15 @@ export function registerStudioIpc(defaultOut: () => string | undefined): void {
       title: 'Render folder',
       properties: ['openDirectory', 'createDirectory'],
     });
-    return r.canceled ? null : (r.filePaths[0] ?? null);
+    const d = r.canceled ? null : (r.filePaths[0] ?? null);
+    if (d) allowOutDir(d);
+    return d;
   });
-  ipcMain.handle('studio:default-out', () => defaultOut() ?? join(app.getPath('videos'), 'PULSE'));
+  ipcMain.handle('studio:default-out', () => {
+    const d = defaultOut() ?? join(app.getPath('videos'), 'PULSE');
+    allowOutDir(d);
+    return d;
+  });
   ipcMain.handle('studio:prepare', (_e, file: string) => prepareSong(checkSong(file)));
   ipcMain.handle('studio:set-out', (_e, dir: string) => {
     setOutDir(dir);
